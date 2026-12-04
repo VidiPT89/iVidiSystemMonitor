@@ -1,5 +1,8 @@
 import Foundation
 import Darwin
+import os
+
+private let log = Logger(subsystem: "dev.ividi.iSystemMonitor", category: "cleaner")
 
 /// Shared by the dashboard, the menu bar panel, the Dock menu and the global shortcut,
 /// so every entry point shows the same live state.
@@ -26,8 +29,13 @@ import Darwin
 
     private init() { refreshPasswordless() }
 
+    /// Set only when the user turns the password-free option off in Settings.
+    private var optedOut: Bool { UserDefaults.standard.bool(forKey: "passwordlessOptOut") }
+
     func clean() {
         guard !running else { return }
+        // First clean asks once and remembers, unless the user turned that off.
+        if !passwordless && !optedOut { cleanAndRemember(); return }
         resetTask?.cancel()
         phase = .cleaning
         let before = MemoryStats.reclaimableBytes()
@@ -35,6 +43,7 @@ import Darwin
         DispatchQueue.global(qos: .utility).async {
             // Passwordless path: the sudoers rule allows this one fixed command only.
             if quiet, Self.run("/usr/bin/sudo", ["-n", "/usr/sbin/purge"]) {
+                log.info("purge ran without password")
                 let after = MemoryStats.reclaimableBytes()
                 DispatchQueue.main.async { self.finish(.success(freed: MemoryStats.freed(before: before, after: after))) }
                 return
@@ -60,6 +69,7 @@ import Darwin
         let before = MemoryStats.reclaimableBytes()
         DispatchQueue.global(qos: .userInitiated).async {
             let outcome = Self.runAsAdmin("/usr/sbin/purge; " + install)
+            log.info("clean and remember finished: \(String(describing: outcome), privacy: .public)")
             let after = MemoryStats.reclaimableBytes()
             DispatchQueue.main.async {
                 self.configuring = false
@@ -84,6 +94,7 @@ import Darwin
         guard !configuring, enabled != passwordless else { return }
         guard let install = Self.installCommand() else { setupFailed = true; return }
         configuring = true; setupFailed = false
+        UserDefaults.standard.set(!enabled, forKey: "passwordlessOptOut")
         let command = enabled
             ? install
             : "/bin/rm -f \(Self.ruleFile)"
@@ -100,6 +111,7 @@ import Darwin
         DispatchQueue.global(qos: .utility).async {
             // -l only checks the permission; it does not run purge.
             let allowed = FileManager.default.fileExists(atPath: Self.ruleFile) && Self.run("/usr/bin/sudo", ["-n", "-l", "/usr/sbin/purge"])
+            log.info("password-free rule active: \(allowed, privacy: .public)")
             DispatchQueue.main.async { self.passwordless = allowed }
         }
     }
@@ -125,6 +137,7 @@ import Darwin
         var error: NSDictionary?
         _ = script.executeAndReturnError(&error)
         guard let error else { return .success(freed: 0) }
+        log.error("admin script failed: \(String(describing: error[NSAppleScript.errorMessage] ?? error), privacy: .public)")
         return (error[NSAppleScript.errorNumber] as? Int) == -128 ? .cancelled : .failed
     }
 

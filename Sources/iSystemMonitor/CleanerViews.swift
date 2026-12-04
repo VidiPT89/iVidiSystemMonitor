@@ -148,9 +148,7 @@ struct CleanStatus: View {
             switch cleaner.phase {
             case .idle where !cleaner.passwordless:
                 VStack(alignment: .leading, spacing: 4) {
-                    Button { cleaner.cleanAndRemember() } label: {
-                        Label(p.t("Limpar e deixar de pedir a password", "Clean and stop asking for the password"), systemImage: "key.fill")
-                    }.buttonStyle(.link).disabled(cleaner.configuring)
+                    Label(p.t("Na próxima limpeza o macOS pede a password uma última vez.", "On the next clean macOS asks for the password one last time."), systemImage: "key.fill").foregroundStyle(.secondary)
                     if cleaner.setupFailed {
                         Text(p.t("Não foi possível guardar a autorização. Tenta novamente.", "Could not save the authorization. Please try again.")).foregroundStyle(.orange)
                     }
