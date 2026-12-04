@@ -32,24 +32,18 @@ private let log = Logger(subsystem: "dev.ividi.iSystemMonitor", category: "clean
     /// Set only when the user turns the password-free option off in Settings.
     private var optedOut: Bool { UserDefaults.standard.bool(forKey: "passwordlessOptOut") }
 
+    var shouldRemember: Bool { !passwordless && !optedOut }
+
     func clean() {
-        guard !running else { return }
-        // First clean asks once and remembers, unless the user turned that off.
-        if !passwordless && !optedOut { cleanAndRemember(); return }
+        guard !running, !DeepCleaner.shared.running else { return }
         resetTask?.cancel()
         phase = .cleaning
-        let before = MemoryStats.reclaimableBytes()
+        let remember = shouldRemember
+        if remember { configuring = true; setupFailed = false }
         let quiet = passwordless
-        DispatchQueue.global(qos: .utility).async {
-            // Passwordless path: the sudoers rule allows this one fixed command only.
-            if quiet, Self.run("/usr/bin/sudo", ["-n", "/usr/sbin/purge"]) {
-                log.info("purge ran without password")
-                let after = MemoryStats.reclaimableBytes()
-                DispatchQueue.main.async { self.finish(.success(freed: MemoryStats.freed(before: before, after: after))) }
-                return
-            }
-            // Fixed command only. macOS owns the authentication prompt; no credentials are stored.
-            let outcome = Self.runAsAdmin("/usr/sbin/purge")
+        let before = MemoryStats.reclaimableBytes()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let outcome = Self.performPurge(quiet: quiet, remember: remember)
             let after = MemoryStats.reclaimableBytes()
             DispatchQueue.main.async {
                 switch outcome {
@@ -57,30 +51,45 @@ private let log = Logger(subsystem: "dev.ividi.iSystemMonitor", category: "clean
                 case .cancelled: self.finish(.cancelled)
                 default: self.finish(.failed)
                 }
+                self.purgeFinished(remembered: remember, outcome: outcome)
             }
         }
     }
 
-    /// One password prompt that cleans now and installs the rule, so later cleans are silent.
-    func cleanAndRemember() {
-        guard !running, !configuring, let install = Self.installCommand() else { return }
-        resetTask?.cancel()
-        phase = .cleaning; configuring = true; setupFailed = false
-        let before = MemoryStats.reclaimableBytes()
-        DispatchQueue.global(qos: .userInitiated).async {
-            let outcome = Self.runAsAdmin("/usr/sbin/purge; " + install)
-            log.info("clean and remember finished: \(String(describing: outcome), privacy: .public)")
-            let after = MemoryStats.reclaimableBytes()
-            DispatchQueue.main.async {
-                self.configuring = false
-                switch outcome {
-                case .success: self.finish(.success(freed: MemoryStats.freed(before: before, after: after)))
-                case .cancelled: self.finish(.cancelled)
-                default: self.finish(.failed); self.setupFailed = true
-                }
-                self.refreshPasswordless()
-            }
+    /// Called after any purge (quick or deep) to refresh the password-free state.
+    func purgeFinished(remembered: Bool, outcome: Phase) {
+        guard remembered else { return }
+        configuring = false
+        if outcome == .failed { setupFailed = true }
+        refreshPasswordless()
+    }
+
+    func beginRemembering() { configuring = true; setupFailed = false }
+
+    /// Runs /usr/sbin/purge: silently through the sudoers rule when present, otherwise with one
+    /// macOS admin prompt that can also install the rule so later runs are silent.
+    nonisolated static func performPurge(quiet: Bool, remember: Bool) -> Phase {
+        if quiet, run("/usr/bin/sudo", ["-n", "/usr/sbin/purge"]) {
+            log.info("purge ran without password")
+            return .success(freed: 0)
         }
+        if remember, let install = installCommand() {
+            let outcome = runAsAdmin("/usr/sbin/purge; " + install)
+            log.info("purge and remember finished: \(String(describing: outcome), privacy: .public)")
+            return outcome
+        }
+        return runAsAdmin("/usr/sbin/purge")
+    }
+
+    nonisolated static func run(_ path: String, _ arguments: [String]) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return false }
+        process.waitUntilExit()
+        return process.terminationStatus == 0
     }
 
     nonisolated static func installCommand() -> String? {
@@ -114,17 +123,6 @@ private let log = Logger(subsystem: "dev.ividi.iSystemMonitor", category: "clean
             log.info("password-free rule active: \(allowed, privacy: .public)")
             DispatchQueue.main.async { self.passwordless = allowed }
         }
-    }
-
-    nonisolated private static func run(_ path: String, _ arguments: [String]) -> Bool {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = arguments
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { return false }
-        process.waitUntilExit()
-        return process.terminationStatus == 0
     }
 
     nonisolated static func appleScript(_ shell: String, admin: Bool) -> String {

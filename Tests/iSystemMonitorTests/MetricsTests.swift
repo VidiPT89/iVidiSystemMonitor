@@ -49,4 +49,17 @@ final class MetricsTests: XCTestCase {
         defer { try? FileManager.default.removeItem(atPath: target) }
         XCTAssertEqual(try String(contentsOfFile: target, encoding: .utf8), "\(NSUserName()) ALL=(root) NOPASSWD: /usr/sbin/purge\n")
     }
+    func testHelperProcessesCountTowardsTheirApp() {
+        let bundles: [(pid_t, String)] = [(1, "/Applications/Browser.app/"), (2, "/Applications/Browser.app/Contents/Apps/Inner.app/"), (3, "/Applications/Editor.app/")]
+        XCTAssertEqual(DeepCleaner.owner(of: "/Applications/Browser.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper", in: bundles), 1)
+        XCTAssertEqual(DeepCleaner.owner(of: "/Applications/Browser.app/Contents/Apps/Inner.app/Contents/MacOS/Inner", in: bundles), 2)
+        XCTAssertNil(DeepCleaner.owner(of: "/Applications/Browser Beta.app/Contents/MacOS/Browser", in: bundles))
+        XCTAssertNil(DeepCleaner.owner(of: "/usr/libexec/daemon", in: bundles))
+    }
+    func testAppFootprintsAreSortedAndPositive() {
+        let apps = DeepCleaner.appFootprints()
+        XCTAssertTrue(apps.allSatisfy { $0.bytes > 0 })
+        XCTAssertEqual(apps.map(\.bytes), apps.map(\.bytes).sorted(by: >))
+        for app in apps.prefix(5) { print("footprint", app.name, Int(app.bytes / 1_048_576), "MB") }
+    }
 }

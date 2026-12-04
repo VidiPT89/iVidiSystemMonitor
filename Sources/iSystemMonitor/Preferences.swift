@@ -28,6 +28,7 @@ enum Section: String, CaseIterable, Identifiable {
 }
 
 final class Preferences: ObservableObject {
+    static let shared = Preferences()
     @Published var language: String { didSet { UserDefaults.standard.set(language, forKey: "language") } }
     @Published var appearance: String { didSet { UserDefaults.standard.set(appearance, forKey: "appearance") } }
     @Published var interval: Double { didSet { UserDefaults.standard.set(interval, forKey: "interval") } }
@@ -50,6 +51,14 @@ final class Preferences: ObservableObject {
         reduceMotion = d.bool(forKey: "reduceMotion")
         confirmBeforeCleaning = d.object(forKey: "confirmBeforeCleaning") as? Bool ?? true
         globalShortcut = d.object(forKey: "globalShortcut") as? Bool ?? true
+    }
+    /// MenuBarExtra writes isInserted back on every update; writing only real changes, outside the
+    /// view update, avoids an endless publish/redraw loop.
+    func menuBarBinding(_ key: ReferenceWritableKeyPath<Preferences, Bool>) -> Binding<Bool> {
+        Binding(get: { self[keyPath: key] }, set: { value in
+            guard value != self[keyPath: key] else { return }
+            DispatchQueue.main.async { self[keyPath: key] = value }
+        })
     }
     func t(_ pt: String, _ en: String) -> String { language == "pt-PT" ? pt : en }
     var scheme: ColorScheme? { appearance == "dark" ? .dark : appearance == "light" ? .light : nil }

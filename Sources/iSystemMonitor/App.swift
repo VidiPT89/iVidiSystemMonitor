@@ -2,15 +2,17 @@ import SwiftUI
 
 /// Dock menu entry and global shortcut for quick memory cleaning.
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    var preferences: Preferences?
+    var preferences: Preferences { Preferences.shared }
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Sampling starts at launch so the menu bar has values before any window opens.
+        MainActor.assumeIsolated { Monitor.shared.start(preferences: .shared) }
         GlobalHotKey.shared.action = { Task { @MainActor in MemoryCleaner.shared.clean() } }
         GlobalHotKey.shared.setEnabled(UserDefaults.standard.object(forKey: "globalShortcut") as? Bool ?? true)
     }
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
-        let pt = preferences?.language == "pt-PT"
+        let pt = preferences.language == "pt-PT"
         let menu = NSMenu()
-        let item = NSMenuItem(title: pt ? "Limpar cache de memória" : "Clean memory cache", action: #selector(cleanFromDock), keyEquivalent: "")
+        let item = NSMenuItem(title: pt ? "Limpeza rápida da memória" : "Quick memory clean", action: #selector(cleanFromDock), keyEquivalent: "")
         item.target = self
         item.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
         item.isEnabled = !MainActor.assumeIsolated { MemoryCleaner.shared.running }
@@ -23,15 +25,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct SystemMonitorApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @StateObject private var preferences = Preferences()
-    @StateObject private var monitor = Monitor()
+    @ObservedObject private var preferences = Preferences.shared
+    @ObservedObject private var monitor = Monitor.shared
     @ObservedObject private var cleaner = MemoryCleaner.shared
     var body: some Scene {
         Window("iSystemMonitor", id: "dashboard") {
             Dashboard().environmentObject(preferences).environmentObject(monitor)
                 .preferredColorScheme(preferences.scheme)
                 .motionAware(preferences)
-                .task { delegate.preferences = preferences; monitor.start(preferences: preferences) }
         }
         .defaultSize(width: 1080, height: 820)
         .windowStyle(.hiddenTitleBar)
@@ -41,47 +42,38 @@ struct SystemMonitorApp: App {
                     .keyboardShortcut(",")
             }
             CommandMenu(preferences.t("Memória", "Memory")) {
-                Button(preferences.t("Limpar cache de memória", "Clean memory cache")) { cleaner.clean() }
+                Button(preferences.t("Limpeza rápida", "Quick clean")) { cleaner.clean() }
                     .keyboardShortcut("k", modifiers: [.command, .shift])
+                    .disabled(cleaner.running)
+                Button(preferences.t("Limpeza profunda", "Deep clean")) { monitor.selected = .memory; DeepCleaner.shared.start() }
+                    .keyboardShortcut("k", modifiers: [.command, .shift, .option])
                     .disabled(cleaner.running)
             }
         }
-        MenuBarExtra {
+        // One menu bar item per metric, each with its own panel; turned on and off in Settings.
+        // Declared right to left: the menu bar places later items further left.
+        metricItem(.network, isOn: preferences.menuBarBinding(\.showNetwork))
+        metricItem(.disk, isOn: preferences.menuBarBinding(\.showDisk))
+        metricItem(.memory, isOn: preferences.menuBarBinding(\.showMemory))
+        metricItem(.cpu, isOn: preferences.menuBarBinding(\.showCPU))
+        // Fallback so the app stays reachable when every metric is hidden.
+        MenuBarExtra(isInserted: Binding(get: { !(preferences.showCPU || preferences.showMemory || preferences.showDisk || preferences.showNetwork) }, set: { _ in })) {
             MenuPanel().environmentObject(preferences).environmentObject(monitor)
                 .preferredColorScheme(preferences.scheme)
                 .motionAware(preferences)
-                .task { delegate.preferences = preferences; monitor.start(preferences: preferences) }
         } label: {
-            // The menu bar keeps only one image and one text, so the whole label is drawn into one template image.
-            Image(nsImage: menuBarImage)
+            Image(nsImage: MenuBarIcon.image(symbol: cleaner.running ? "sparkles" : "waveform.path.ecg", value: ""))
         }.menuBarExtraStyle(.window)
     }
 
-    @MainActor private var menuBarImage: NSImage {
-        let s = monitor.snapshot
-        var items: [(String, String)] = []
-        if cleaner.running { items.append(("sparkles", "")) }
-        if preferences.showCPU { items.append(("cpu", Display.percent(s.cpu))) }
-        if preferences.showMemory { items.append(("memorychip", Display.percent(s.memoryFraction))) }
-        if preferences.showDisk, let disk = s.volumes.first { items.append(("internaldrive", Display.percent(disk.fraction))) }
-        if preferences.showNetwork { items.append(("arrow.down.circle", Display.rate(s.download))) }
-        if items.isEmpty { items.append(("waveform.path.ecg", "")) }
-        let label = HStack(spacing: 10) {
-            ForEach(items, id: \.0) { item in
-                HStack(spacing: 3) {
-                    Image(systemName: item.0).font(.system(size: 12, weight: .medium))
-                    if !item.1.isEmpty { Text(item.1).font(.system(size: 12, weight: .medium)).monospacedDigit() }
-                }
-            }
-        }
-        .foregroundStyle(.black)
-        .frame(height: 18)
-        let renderer = ImageRenderer(content: label)
-        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
-        let image = renderer.nsImage ?? NSImage(systemSymbolName: "waveform.path.ecg", accessibilityDescription: nil)!
-        image.isTemplate = true
-        image.accessibilityDescription = "iSystemMonitor"
-        return image
+    private func metricItem(_ metric: MenuMetric, isOn: Binding<Bool>) -> some Scene {
+        MenuBarExtra(isInserted: isOn) {
+            MetricPanel(metric: metric).environmentObject(preferences).environmentObject(monitor)
+                .preferredColorScheme(preferences.scheme)
+                .motionAware(preferences)
+        } label: {
+            Image(nsImage: MenuBarIcon.image(symbol: metric == .memory && cleaner.running ? "sparkles" : metric.symbol, value: metric.value(monitor.snapshot)))
+        }.menuBarExtraStyle(.window)
     }
 }
 
@@ -106,7 +98,7 @@ struct MenuPanel: View {
                 CleanerOrb(fraction: m.snapshot.memoryFraction, size: 64)
                 VStack(alignment: .leading, spacing: 8) {
                     Text(p.t("Memória", "Memory")).font(.subheadline.weight(.semibold))
-                    CleanButton(fullWidth: true)
+                    HStack(spacing: 6) { CleanButton(fullWidth: true); DeepCleanButton(fullWidth: true) { m.selected = .memory; openWindow(id: "dashboard"); NSApp.activate(ignoringOtherApps: true) } }
                     CleanStatus()
                 }
             }

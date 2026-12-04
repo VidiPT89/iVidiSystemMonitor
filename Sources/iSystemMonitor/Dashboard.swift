@@ -7,6 +7,7 @@ struct Dashboard: View {
     @Environment(\.motion) var motion
     @Namespace private var navSelection
     @ObservedObject private var cleaner = MemoryCleaner.shared
+    @ObservedObject private var deep = DeepCleaner.shared
     private let mint = Color(red: 0.18, green: 0.76, blue: 0.62)
     private let violet = Color(red: 0.60, green: 0.48, blue: 0.93)
     private let blue = Color(red: 0.26, green: 0.60, blue: 0.94)
@@ -128,7 +129,10 @@ struct Dashboard: View {
                     CleanStatus()
                 }
                 Spacer()
-                CleanButton()
+                VStack(alignment: .trailing, spacing: 8) {
+                    CleanButton()
+                    DeepCleanButton { m.selected = .memory }
+                }
             }
         }
     }
@@ -194,8 +198,8 @@ struct Dashboard: View {
                     CleanerOrb(fraction: m.snapshot.memoryFraction, size: 120)
                     VStack(alignment: .leading, spacing: 10) {
                         Text(p.t("Dar espaço ao essencial", "Make room for what matters")).font(.headline)
-                        Text(p.t("Limpeza manual da cache de memória", "Manual memory cache cleanup")).foregroundStyle(.secondary).font(.caption)
-                        CleanButton()
+                        Text(p.t("Rápida: liberta a cache em segundos. Profunda: grava dados pendentes, liberta a cache e mostra as apps que mais ocupam RAM.", "Quick: releases the cache in seconds. Deep: writes pending data, releases the cache and shows the apps using the most RAM.")).foregroundStyle(.secondary).font(.caption).fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 8) { CleanButton(); DeepCleanButton() }
                         CleanStatus()
                     }
                     Spacer()
@@ -207,6 +211,10 @@ struct Dashboard: View {
                     Button(p.t("Abrir Monitor de Atividade", "Open Activity Monitor")) { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app")) }.buttonStyle(.link)
                 }
             }.reveal(2)
+            if deep.visible {
+                card { DeepCleanView() }
+                    .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity))
+            }
         }
     }
     var storage: some View {

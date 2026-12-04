@@ -10,12 +10,13 @@
 
 ## ✨ Features
 
-- ✅ Live menu bar indicators for CPU, memory, disk usage and download activity
+- ✅ Separate menu bar items for CPU, memory, disk and network, each opening its own detail panel
 - ✅ Native dashboard with five-minute charts and dedicated resource views
 - ✅ Total and per-core CPU utilization
 - ✅ Physical RAM, wired memory, compressed memory and swap usage
-- ✅ Manual memory cache cleanup with macOS administrator authorization and a live result of the memory freed
-- ✅ Quick cleanup from the menu bar, the Dock menu, `⇧⌘K` or the global shortcut `⌃⌥⌘K`
+- ✅ Quick clean: releases the memory cache in seconds, with a live result of the memory freed
+- ✅ Deep clean: flushes pending writes, releases the cache and ranks the apps using the most RAM (helpers included) so you can quit the ones you choose
+- ✅ Quick clean from the menu bar, the Dock menu, `⇧⌘K` or the global shortcut `⌃⌥⌘K`; deep clean with `⌥⇧⌘K`
 - ✅ Optional password-free cleanup: one authorization adds a sudoers rule limited to `/usr/sbin/purge`, removable in Settings
 - ✅ Mounted volumes with used and available storage
 - ✅ Download and upload rates across active physical network interfaces

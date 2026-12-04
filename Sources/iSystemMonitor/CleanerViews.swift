@@ -91,6 +91,7 @@ struct CleanerOrb: View {
 /// One-tap cleaning with an inline confirmation step, used everywhere the action appears.
 struct CleanButton: View {
     @ObservedObject var cleaner = MemoryCleaner.shared
+    @ObservedObject var deep = DeepCleaner.shared
     @EnvironmentObject var p: Preferences
     @Environment(\.motion) private var motion
     var fullWidth = false
@@ -108,7 +109,7 @@ struct CleanButton: View {
                     Label(title, systemImage: symbol).frame(maxWidth: fullWidth ? .infinity : nil)
                         .contentTransition(.symbolEffect(.replace))
                 }
-                .buttonStyle(.borderedProminent).tint(violetAccent).disabled(cleaner.running)
+                .buttonStyle(.borderedProminent).tint(violetAccent).disabled(cleaner.running || deep.running)
             }
         }
         .controlSize(fullWidth ? .large : .regular)
@@ -127,14 +128,14 @@ struct CleanButton: View {
         switch cleaner.phase {
         case .cleaning: return p.t("A limpar…", "Cleaning…")
         case .success(let freed): return freed > 0 ? "+" + Display.bytes(freed) : p.t("Cache limpa", "Cache cleared")
-        default: return p.t("Limpar memória", "Clean memory")
+        default: return p.t("Limpeza rápida", "Quick clean")
         }
     }
     private var symbol: String {
         switch cleaner.phase {
         case .cleaning: return "hourglass"
         case .success: return "checkmark.circle.fill"
-        default: return "sparkles"
+        default: return "bolt.fill"
         }
     }
 }
@@ -168,5 +169,116 @@ struct CleanStatus: View {
         .font(.caption)
         .id(cleaner.phase)
         .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
+    }
+}
+
+/// Starts the thorough cleanup. `onStart` lets the menu bar open the dashboard first.
+struct DeepCleanButton: View {
+    @ObservedObject var cleaner = MemoryCleaner.shared
+    @ObservedObject var deep = DeepCleaner.shared
+    @EnvironmentObject var p: Preferences
+    var fullWidth = false
+    var onStart: (() -> Void)? = nil
+    var body: some View {
+        Button {
+            onStart?()
+            deep.start()
+        } label: {
+            Label(deep.running ? p.t("A analisar…", "Analysing…") : p.t("Limpeza profunda", "Deep clean"), systemImage: "wand.and.stars")
+                .frame(maxWidth: fullWidth ? .infinity : nil)
+        }
+        .buttonStyle(.bordered).tint(violetAccent)
+        .controlSize(fullWidth ? .large : .regular)
+        .disabled(cleaner.running || deep.running)
+    }
+}
+
+/// Live checklist of the deep cleanup, then the apps holding the most memory.
+struct DeepCleanView: View {
+    @ObservedObject var deep = DeepCleaner.shared
+    @EnvironmentObject var p: Preferences
+    @Environment(\.motion) private var motion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label(p.t("Limpeza profunda", "Deep clean"), systemImage: "wand.and.stars").font(.headline).foregroundStyle(violetAccent)
+                Spacer()
+                if !deep.running { Button { deep.dismiss() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(PressableStyle()).help(p.t("Fechar", "Close")) }
+            }
+            ForEach(DeepCleaner.Step.allCases) { step in
+                HStack(spacing: 12) {
+                    stateIcon(deep.states[step] ?? .pending).frame(width: 22)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title(step)).font(.system(size: 13, weight: .medium))
+                        Text(detail(step)).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .opacity(deep.states[step] == .pending ? 0.45 : 1)
+                .animation(motion ? .spring(response: 0.4, dampingFraction: 0.8) : nil, value: deep.states[step])
+            }
+            if !deep.running && !deep.apps.isEmpty {
+                Divider()
+                Text(p.t("Apps que mais ocupam memória", "Apps using the most memory")).font(.subheadline.weight(.semibold))
+                Text(p.t("Fechar apps é a única forma de libertar a RAM que elas usam. Escolhe as que não precisas; cada app pode pedir para guardares o trabalho.", "Quitting apps is the only way to free the RAM they use. Pick the ones you don't need; each app may ask you to save your work.")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                let largest = deep.apps.first?.bytes ?? 1
+                ForEach(Array(deep.apps.enumerated()), id: \.element.id) { index, app in
+                    Toggle(isOn: Binding(get: { deep.selection.contains(app.id) }, set: { on in if on { deep.selection.insert(app.id) } else { deep.selection.remove(app.id) } })) {
+                        HStack(spacing: 10) {
+                            if let icon = NSRunningApplication(processIdentifier: app.id)?.icon { Image(nsImage: icon).resizable().frame(width: 20, height: 20) }
+                            Text(app.name + (app.isFrontmost ? p.t(" (em uso)", " (in use)") : "")).lineLimit(1)
+                            Spacer()
+                            Capsule().fill(violetAccent.opacity(0.7)).frame(width: max(4, 70 * app.bytes / largest), height: 5)
+                            Text(Display.bytes(app.bytes)).monospacedDigit().foregroundStyle(.secondary).frame(width: 74, alignment: .trailing)
+                        }
+                    }
+                    .toggleStyle(.checkbox)
+                    .reveal(index)
+                }
+                HStack {
+                    let total = deep.apps.filter { deep.selection.contains($0.id) }.reduce(0) { $0 + $1.bytes }
+                    Button { deep.quitSelected() } label: {
+                        Label(deep.quitting ? p.t("A fechar…", "Quitting…") : p.t("Fechar selecionadas", "Quit selected") + (total > 0 ? " · " + Display.bytes(total) : ""), systemImage: "xmark.app")
+                    }
+                    .buttonStyle(.borderedProminent).tint(violetAccent)
+                    .disabled(deep.selection.isEmpty || deep.quitting)
+                    Spacer()
+                }
+            }
+            if let freed = deep.appsFreed {
+                Label(p.t("Memória livre recuperada ao fechar apps: ", "Free memory recovered by quitting apps: ") + Display.bytes(freed), systemImage: "checkmark.seal.fill").font(.caption).foregroundStyle(violetAccent)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(motion ? .spring(response: 0.45, dampingFraction: 0.85) : nil, value: deep.running)
+        .animation(motion ? .spring(response: 0.45, dampingFraction: 0.85) : nil, value: deep.apps)
+    }
+
+    @ViewBuilder private func stateIcon(_ state: DeepCleaner.State) -> some View {
+        switch state {
+        case .pending: Image(systemName: "circle").foregroundStyle(.tertiary)
+        case .running: ProgressView().controlSize(.small)
+        case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(violetAccent).transition(.scale.combined(with: .opacity))
+        case .failed: Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange).transition(.scale.combined(with: .opacity))
+        }
+    }
+
+    private func title(_ step: DeepCleaner.Step) -> String {
+        switch step {
+        case .flush: return p.t("Gravar dados pendentes no disco", "Write pending data to disk")
+        case .purge: return p.t("Libertar a cache de ficheiros", "Release the file cache")
+        case .analyse: return p.t("Analisar a memória das apps", "Analyse app memory")
+        }
+    }
+
+    private func detail(_ step: DeepCleaner.Step) -> String {
+        switch step {
+        case .flush: return p.t("Permite ao macOS libertar mais cache", "Lets macOS release more cache")
+        case .purge:
+            if deep.states[.purge] == .failed { return p.t("Não autorizado ou falhou", "Not authorized or failed") }
+            return deep.states[.purge] == .done ? p.t("Memória livre +", "Free memory +") + Display.bytes(deep.cacheFreed) : p.t("Cache de disco guardada na RAM", "Disk cache kept in RAM")
+        case .analyse:
+            return deep.states[.analyse] == .done ? p.t("\(deep.apps.count) apps com mais memória", "\(deep.apps.count) apps using the most memory") : p.t("Inclui processos auxiliares de cada app", "Includes each app's helper processes")
+        }
     }
 }

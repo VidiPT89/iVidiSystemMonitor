@@ -180,6 +180,7 @@ final class MetricsReader: @unchecked Sendable {
 }
 
 @MainActor final class Monitor: ObservableObject {
+    static let shared = Monitor()
     @Published var snapshot = Snapshot()
     @Published var history: [Sample] = []
     @Published var selected: Section = .overview
