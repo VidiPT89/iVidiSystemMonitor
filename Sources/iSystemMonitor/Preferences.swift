@@ -45,7 +45,7 @@ final class Preferences: ObservableObject {
         interval = [1.0, 2.0, 5.0].contains(d.double(forKey: "interval")) ? d.double(forKey: "interval") : 2
         showCPU = d.object(forKey: "showCPU") as? Bool ?? true
         showMemory = d.object(forKey: "showMemory") as? Bool ?? true
-        showDisk = d.object(forKey: "showDisk") as? Bool ?? false
+        showDisk = d.object(forKey: "showDisk") as? Bool ?? true
         showNetwork = d.object(forKey: "showNetwork") as? Bool ?? true
         reduceMotion = d.bool(forKey: "reduceMotion")
         confirmBeforeCleaning = d.object(forKey: "confirmBeforeCleaning") as? Bool ?? true

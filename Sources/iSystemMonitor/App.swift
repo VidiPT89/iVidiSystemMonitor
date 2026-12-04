@@ -52,14 +52,36 @@ struct SystemMonitorApp: App {
                 .motionAware(preferences)
                 .task { delegate.preferences = preferences; monitor.start(preferences: preferences) }
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: cleaner.running ? "sparkles" : "waveform.path.ecg")
-                if preferences.showCPU { Text("C \(Display.percent(monitor.snapshot.cpu))") }
-                if preferences.showMemory { Text("M \(Display.percent(monitor.snapshot.memoryFraction))") }
-                if preferences.showDisk, let disk = monitor.snapshot.volumes.first { Text("D \(Display.percent(disk.fraction))") }
-                if preferences.showNetwork { Text("↓\(Display.rate(monitor.snapshot.download))") }
-            }.monospacedDigit()
+            // The menu bar keeps only one image and one text, so the whole label is drawn into one template image.
+            Image(nsImage: menuBarImage)
         }.menuBarExtraStyle(.window)
+    }
+
+    @MainActor private var menuBarImage: NSImage {
+        let s = monitor.snapshot
+        var items: [(String, String)] = []
+        if cleaner.running { items.append(("sparkles", "")) }
+        if preferences.showCPU { items.append(("cpu", Display.percent(s.cpu))) }
+        if preferences.showMemory { items.append(("memorychip", Display.percent(s.memoryFraction))) }
+        if preferences.showDisk, let disk = s.volumes.first { items.append(("internaldrive", Display.percent(disk.fraction))) }
+        if preferences.showNetwork { items.append(("arrow.down.circle", Display.rate(s.download))) }
+        if items.isEmpty { items.append(("waveform.path.ecg", "")) }
+        let label = HStack(spacing: 10) {
+            ForEach(items, id: \.0) { item in
+                HStack(spacing: 3) {
+                    Image(systemName: item.0).font(.system(size: 12, weight: .medium))
+                    if !item.1.isEmpty { Text(item.1).font(.system(size: 12, weight: .medium)).monospacedDigit() }
+                }
+            }
+        }
+        .foregroundStyle(.black)
+        .frame(height: 18)
+        let renderer = ImageRenderer(content: label)
+        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
+        let image = renderer.nsImage ?? NSImage(systemSymbolName: "waveform.path.ecg", accessibilityDescription: nil)!
+        image.isTemplate = true
+        image.accessibilityDescription = "iSystemMonitor"
+        return image
     }
 }
 
