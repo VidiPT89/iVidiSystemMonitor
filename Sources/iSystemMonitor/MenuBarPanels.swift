@@ -83,6 +83,7 @@ struct MetricPanel: View {
     @EnvironmentObject var p: Preferences
     @EnvironmentObject var m: Monitor
     @Environment(\.openWindow) private var openWindow
+    @ObservedObject private var deep = DeepCleaner.shared
     @Environment(\.motion) private var motion
 
     var body: some View {
@@ -144,9 +145,15 @@ struct MetricPanel: View {
                 }
                 HStack(spacing: 8) {
                     CleanButton(fullWidth: true)
-                    DeepCleanButton(fullWidth: true) { open(.memory) }
+                    // Runs right here in the menu bar panel; it does not open the dashboard.
+                    DeepCleanButton(fullWidth: true)
                 }
                 CleanStatus()
+                if deep.visible {
+                    Divider()
+                    DeepCleanView(compact: true)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
             }
         case .disk:
             VStack(alignment: .leading, spacing: 12) {

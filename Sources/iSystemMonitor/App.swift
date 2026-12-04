@@ -89,6 +89,7 @@ struct SystemMonitorApp: App {
 }
 
 struct MenuPanel: View {
+    @ObservedObject private var deep = DeepCleaner.shared
     @EnvironmentObject var p: Preferences
     @EnvironmentObject var m: Monitor
     @Environment(\.openWindow) var openWindow
@@ -109,13 +110,14 @@ struct MenuPanel: View {
                 CleanerOrb(fraction: m.snapshot.memoryFraction, size: 64)
                 VStack(alignment: .leading, spacing: 8) {
                     Text(p.t("Memória", "Memory")).font(.subheadline.weight(.semibold))
-                    HStack(spacing: 6) { CleanButton(fullWidth: true); DeepCleanButton(fullWidth: true) { m.selected = .memory; openWindow(id: "dashboard"); NSApp.activate(ignoringOtherApps: true) } }
+                    HStack(spacing: 6) { CleanButton(fullWidth: true); DeepCleanButton(fullWidth: true) }
                     CleanStatus()
                 }
             }
             .padding(14)
             .background(violetAccent.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(violetAccent.opacity(0.18)))
+            if deep.visible { DeepCleanView(compact: true) }
             ForEach([Section.processor, .memory, .storage, .network, .battery]) { section in
                 Button {
                     m.selected = section; openWindow(id: "dashboard"); NSApp.activate(ignoringOtherApps: true)

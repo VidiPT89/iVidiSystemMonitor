@@ -194,6 +194,8 @@ struct DeepCleanButton: View {
 
 /// Live checklist of the deep cleanup, then the apps holding the most memory.
 struct DeepCleanView: View {
+    /// Narrower layout for the menu bar panels.
+    var compact = false
     @ObservedObject var deep = DeepCleaner.shared
     @EnvironmentObject var p: Preferences
     @Environment(\.motion) private var motion
@@ -227,8 +229,8 @@ struct DeepCleanView: View {
                             if let icon = NSRunningApplication(processIdentifier: app.id)?.icon { Image(nsImage: icon).resizable().frame(width: 20, height: 20) }
                             Text(app.name + (app.isFrontmost ? p.t(" (em uso)", " (in use)") : "")).lineLimit(1)
                             Spacer()
-                            Capsule().fill(violetAccent.opacity(0.7)).frame(width: max(4, 70 * app.bytes / largest), height: 5)
-                            Text(Display.bytes(app.bytes)).monospacedDigit().foregroundStyle(.secondary).frame(width: 74, alignment: .trailing)
+                            if !compact { Capsule().fill(violetAccent.opacity(0.7)).frame(width: max(4, 70 * app.bytes / largest), height: 5) }
+                            Text(Display.bytes(app.bytes)).monospacedDigit().foregroundStyle(.secondary).frame(width: compact ? 64 : 74, alignment: .trailing)
                         }
                     }
                     .toggleStyle(.checkbox)
