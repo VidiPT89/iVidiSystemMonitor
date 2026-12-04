@@ -46,8 +46,8 @@ private struct HoverLift: ViewModifier {
     @State private var hovering = false
     func body(content: Content) -> some View {
         content
+            // Scale only: a permanent shadow on every card made the whole window re-render on each animation frame.
             .scaleEffect(hovering && motion ? 1.012 : 1)
-            .shadow(color: .black.opacity(hovering && motion ? 0.16 : 0), radius: 18, y: 8)
             .animation(.spring(response: 0.35, dampingFraction: 0.75), value: hovering)
             .onHover { hovering = $0 }
     }
@@ -61,5 +61,81 @@ struct PressableStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed && motion ? 0.95 : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+    }
+}
+
+/// Reports whether the hosting window is actually on screen (not closed, minimised or fully covered).
+/// SwiftUI keeps a closed `Window` scene's views alive, so heavy content is skipped while hidden.
+struct WindowVisibilityReader: NSViewRepresentable {
+    @Binding var visible: Bool
+
+    func makeNSView(context: Context) -> NSView { Probe(onChange: { visible = $0 }) }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    final class Probe: NSView {
+        let onChange: (Bool) -> Void
+        private var tokens: [NSObjectProtocol] = []
+        init(onChange: @escaping (Bool) -> Void) { self.onChange = onChange; super.init(frame: .zero) }
+        required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            tokens.forEach(NotificationCenter.default.removeObserver)
+            tokens = []
+            guard let window else { report(false); return }
+            let names: [Notification.Name] = [NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification, NSWindow.didBecomeKeyNotification]
+            for name in names {
+                tokens.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self, weak window] note in
+                    guard let self, let window else { return }
+                    self.report(note.name == NSWindow.willCloseNotification ? false : window.isVisible && window.occlusionState.contains(.visible))
+                })
+            }
+            report(window.isVisible && window.occlusionState.contains(.visible))
+        }
+
+        private var last: Bool?
+        private func report(_ value: Bool) {
+            guard value != last else { return }
+            last = value
+            DispatchQueue.main.async { self.onChange(value) }
+        }
+    }
+}
+
+/// Lightweight area + line chart. Swift Charts re-layouts every mark on each update, which
+/// cost a lot of CPU for small always-visible graphs; a single path is far cheaper.
+struct Sparkline: View {
+    let values: [Double]
+    let maximum: Double
+    let color: Color
+    var body: some View {
+        ZStack {
+            SparkShape(values: values, maximum: maximum, closed: true)
+                .fill(LinearGradient(colors: [color.opacity(0.28), color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+            SparkShape(values: values, maximum: maximum, closed: false)
+                .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        }
+    }
+}
+
+struct SparkShape: Shape {
+    let values: [Double]
+    let maximum: Double
+    let closed: Bool
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard values.count > 1, maximum > 0 else { return path }
+        let step = rect.width / CGFloat(values.count - 1)
+        func point(_ i: Int) -> CGPoint {
+            CGPoint(x: rect.minX + CGFloat(i) * step, y: rect.maxY - rect.height * CGFloat(min(1, max(0, values[i] / maximum))))
+        }
+        path.move(to: point(0))
+        for i in 1..<values.count { path.addLine(to: point(i)) }
+        if closed {
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+            path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            path.closeSubpath()
+        }
+        return path
     }
 }

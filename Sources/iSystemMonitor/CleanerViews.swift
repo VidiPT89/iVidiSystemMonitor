@@ -39,7 +39,6 @@ struct CleanerOrb: View {
             center.offset(x: shake)
         }
         .frame(width: size, height: size)
-        .onAppear { startIdleMotion() }
         .onChange(of: cleaner.phase) { _, phase in react(to: phase) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(Int(fraction * 100))%"))
@@ -66,21 +65,21 @@ struct CleanerOrb: View {
         }
     }
 
-    private func startIdleMotion() {
-        guard motion else { return }
-        withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { breathe = true }
-    }
 
     private func react(to phase: MemoryCleaner.Phase) {
         guard motion else { return }
         switch phase {
         case .cleaning:
+            // Endless animations run only while cleaning, so an idle monitor costs almost no CPU.
             spin = false
             withAnimation(.linear(duration: 1).repeatForever(autoreverses: false)) { spin = true }
+            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { breathe = true }
         case .success:
+            withAnimation(.easeOut(duration: 0.4)) { breathe = false }
             burst = false
             withAnimation(.easeOut(duration: 0.9)) { burst = true }
         case .failed, .cancelled:
+            withAnimation(.easeOut(duration: 0.4)) { breathe = false }
             withAnimation(.spring(response: 0.12, dampingFraction: 0.2)) { shake = 8 }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { withAnimation(.spring(response: 0.3, dampingFraction: 0.3)) { shake = 0 } }
         case .idle: break

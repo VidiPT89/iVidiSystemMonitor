@@ -5,10 +5,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var preferences: Preferences { Preferences.shared }
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Sampling starts at launch so the menu bar has values before any window opens.
-        MainActor.assumeIsolated { Monitor.shared.start(preferences: .shared) }
+        MainActor.assumeIsolated {
+            Monitor.shared.start(preferences: .shared)
+            AlertEngine.shared.configure()
+        }
         GlobalHotKey.shared.action = { Task { @MainActor in MemoryCleaner.shared.clean() } }
         GlobalHotKey.shared.setEnabled(UserDefaults.standard.object(forKey: "globalShortcut") as? Bool ?? true)
     }
+    /// Closing the dashboard must not quit: the menu bar items keep running.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let pt = preferences.language == "pt-PT"
         let menu = NSMenu()
@@ -52,12 +57,14 @@ struct SystemMonitorApp: App {
         }
         // One menu bar item per metric, each with its own panel; turned on and off in Settings.
         // Declared right to left: the menu bar places later items further left.
+        metricItem(.battery, isOn: preferences.menuBarBinding(\.showBattery, when: SystemInfo.hasBattery))
         metricItem(.network, isOn: preferences.menuBarBinding(\.showNetwork))
         metricItem(.disk, isOn: preferences.menuBarBinding(\.showDisk))
         metricItem(.memory, isOn: preferences.menuBarBinding(\.showMemory))
+        metricItem(.gpu, isOn: preferences.menuBarBinding(\.showGPU, when: SystemInfo.hasGPU))
         metricItem(.cpu, isOn: preferences.menuBarBinding(\.showCPU))
         // Fallback so the app stays reachable when every metric is hidden.
-        MenuBarExtra(isInserted: Binding(get: { !(preferences.showCPU || preferences.showMemory || preferences.showDisk || preferences.showNetwork) }, set: { _ in })) {
+        MenuBarExtra(isInserted: Binding(get: { !(preferences.showCPU || preferences.showMemory || preferences.showDisk || preferences.showNetwork || preferences.showGPU || preferences.showBattery) }, set: { _ in })) {
             MenuPanel().environmentObject(preferences).environmentObject(monitor)
                 .preferredColorScheme(preferences.scheme)
                 .motionAware(preferences)

@@ -10,21 +10,27 @@
 
 ## ✨ Features
 
-- ✅ Separate menu bar items for CPU, memory, disk and network, each opening its own detail panel
+- ✅ Separate menu bar items for CPU, GPU, memory, disk, network and battery, each opening its own detail panel
 - ✅ Native dashboard with five-minute charts and dedicated resource views
-- ✅ Total and per-core CPU utilization
-- ✅ Physical RAM, wired memory, compressed memory and swap usage
+- ✅ Total and per-core CPU utilization, plus GPU utilization and graphics memory
+- ✅ Per-app CPU and memory (helper processes included) with a five-minute history for each app
+- ✅ Memory breakdown: apps, wired, compressed, cache, free and swap
 - ✅ Quick clean: releases the memory cache in seconds, with a live result of the memory freed
 - ✅ Deep clean: flushes pending writes, releases the cache and ranks the apps using the most RAM (helpers included) so you can quit the ones you choose
 - ✅ Quick clean from the menu bar, the Dock menu, `⇧⌘K` or the global shortcut `⌃⌥⌘K`; deep clean with `⌥⇧⌘K`
 - ✅ Optional password-free cleanup: one authorization adds a sudoers rule limited to `/usr/sbin/purge`, removable in Settings
-- ✅ Mounted volumes with used and available storage
-- ✅ Download and upload rates across active physical network interfaces
-- ✅ Battery charge, power source, thermal state and system uptime
+- ✅ Mounted volumes with used and available storage, and one-click eject for external drives
+- ✅ Large file finder for your home folder, with Show in Finder and Move to Trash
+- ✅ Download and upload rates, local IP, gateway and on-demand public IP
+- ✅ Battery charge, health, charge cycles, capacity and temperature, thermal state and uptime
+- ✅ Notifications when CPU, memory, disk, battery or temperature cross your limits, with a quick clean action
+- ✅ CSV export of the metric history and per-app usage
+- ✅ Optional read-only web dashboard and REST API (`/api/metrics`, `/api/apps`), protected by a passkey, local-only by default with an IP allow list for the local network
 - ✅ Portuguese (Portugal) and English, switchable in Settings
 - ✅ Dark, light and system appearance
 - ✅ Animated cleanup ring, sliding navigation, staggered cards, numeric transitions and reduced motion support
 - ✅ Configurable refresh interval and pause/resume controls
+- ✅ Light on resources: about 1–2% CPU with only the menu bar items running
 - ✅ Entirely local, with no accounts, analytics or third-party dependencies
 
 ## 🛠️ Tech Stack

@@ -1,0 +1,87 @@
+import XCTest
+@testable import iSystemMonitor
+
+final class FeatureTests: XCTestCase {
+    func testCSVQuotesAndBlocksFormulas() {
+        XCTAssertEqual(CSVExporter.field("Chrome"), "\"Chrome\"")
+        XCTAssertEqual(CSVExporter.field("say \"hi\""), "\"say \"\"hi\"\"\"")
+        XCTAssertEqual(CSVExporter.field("=HYPERLINK(1)"), "\"'=HYPERLINK(1)\"")
+        let csv = CSVExporter.history([Sample(date: Date(timeIntervalSince1970: 0), cpu: 0.5, memory: 0.25, download: 10, upload: 2, gpu: 0.1)])
+        XCTAssertEqual(csv.split(separator: "\n").last, "1970-01-01T00:00:00Z,50.0,25.0,10.0,10,2")
+    }
+
+    func testBatteryHealthAndRouteParsing() {
+        XCTAssertEqual(BatteryMath.health(full: 5720, design: 6249)!, 0.915, accuracy: 0.001)
+        XCTAssertNil(BatteryMath.health(full: nil, design: 6249))
+        XCTAssertEqual(BatteryMath.health(full: 7000, design: 6249), 1)
+        let route = "   route to: default\ndestination: default\n    gateway: 192.168.1.1\n  interface: en0\n"
+        XCTAssertEqual(RouteParser.value("gateway", in: route), "192.168.1.1")
+        XCTAssertEqual(RouteParser.value("interface", in: route), "en0")
+        XCTAssertNil(RouteParser.value("gateway", in: "interface: utun5"))
+    }
+
+    func testAlertsNeedSustainAndRespectCooldown() {
+        let t0 = Date(timeIntervalSince1970: 1000)
+        XCTAssertFalse(AlertEngine.shouldFire(active: true, since: t0, lastSent: nil, now: t0.addingTimeInterval(10), sustain: 30, cooldown: 900))
+        XCTAssertTrue(AlertEngine.shouldFire(active: true, since: t0, lastSent: nil, now: t0.addingTimeInterval(31), sustain: 30, cooldown: 900))
+        XCTAssertFalse(AlertEngine.shouldFire(active: true, since: t0, lastSent: t0.addingTimeInterval(31), now: t0.addingTimeInterval(200), sustain: 30, cooldown: 900))
+        XCTAssertFalse(AlertEngine.shouldFire(active: false, since: t0, lastSent: nil, now: t0.addingTimeInterval(100), sustain: 30, cooldown: 900))
+    }
+
+    func testWebAuth() {
+        XCTAssertTrue(WebAuth.keyMatches("abc123", "abc123"))
+        XCTAssertFalse(WebAuth.keyMatches("abc124", "abc123"))
+        XCTAssertFalse(WebAuth.keyMatches("", ""))
+        XCTAssertFalse(WebAuth.keyMatches("abc", "abc123"))
+        XCTAssertTrue(WebAuth.ipAllowed("192.168.1.5", allowed: []))
+        XCTAssertFalse(WebAuth.ipAllowed("192.168.1.5", allowed: ["192.168.1.6"]))
+        XCTAssertTrue(WebAuth.ipAllowed("127.0.0.1", allowed: ["192.168.1.6"]))
+    }
+
+    func testMachTimeConversion() {
+        XCTAssertEqual(ProcessSampler.toNanos(24, (125, 3)), 1000)
+        XCTAssertEqual(ProcessSampler.toNanos(1000, (1, 1)), 1000)
+    }
+
+    func testPerAppSamplingIsSane() {
+        let sampler = ProcessSampler()
+        _ = sampler.sample(cores: 4)
+        Thread.sleep(forTimeInterval: 0.3)
+        let apps = sampler.sample(cores: 4)
+        XCTAssertTrue(apps.allSatisfy { $0.cpu >= 0 && $0.memory > 0 })
+        XCTAssertTrue(apps.allSatisfy { $0.cpu < Double(ProcessInfo.processInfo.activeProcessorCount) + 0.5 })
+    }
+
+    func testSystemInfoReadsWithoutCrashing() {
+        for gpu in SystemInfo.gpus() { XCTAssertTrue((0...1).contains(gpu.utilization)) }
+        if let b = SystemInfo.battery(), let h = b.health { XCTAssertTrue((0...1).contains(h)) }
+        _ = SystemInfo.addresses()
+    }
+
+    func testWebServerRequiresKeyAndServesJSON() throws {
+        let port = Int.random(in: 20000...40000)
+        let server = WebServer.shared
+        server.apply(.init(enabled: true, lan: false, port: port, key: "secretkey", allowed: ""))
+        defer { server.apply(.init(enabled: false, lan: false, port: port, key: "secretkey", allowed: "")) }
+        server.update(metrics: Data("{\"cpu\":0.5}".utf8), apps: Data("[]".utf8))
+        Thread.sleep(forTimeInterval: 0.5)
+        func get(_ path: String, key: String?) throws -> (Int, String) {
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)\(path)")!, timeoutInterval: 5)
+            if let key { request.setValue(key, forHTTPHeaderField: "X-API-Key") }
+            let done = expectation(description: path)
+            var result: (Int, String) = (0, "")
+            URLSession.shared.dataTask(with: request) { data, response, _ in
+                result = ((response as? HTTPURLResponse)?.statusCode ?? 0, String(decoding: data ?? Data(), as: UTF8.self)); done.fulfill()
+            }.resume()
+            wait(for: [done], timeout: 6)
+            return result
+        }
+        XCTAssertEqual(try get("/api/metrics", key: nil).0, 401)
+        XCTAssertEqual(try get("/api/metrics", key: "wrongkey1").0, 401)
+        let ok = try get("/api/metrics", key: "secretkey")
+        XCTAssertEqual(ok.0, 200)
+        XCTAssertEqual(ok.1, "{\"cpu\":0.5}")
+        XCTAssertEqual(try get("/", key: nil).0, 200)
+        XCTAssertEqual(try get("/nope", key: nil).0, 404)
+    }
+}

@@ -14,6 +14,7 @@ struct Sample: Identifiable {
     let memory: Double
     let download: Double
     let upload: Double
+    var gpu: Double = 0
 }
 
 struct Volume: Identifiable {
@@ -22,6 +23,7 @@ struct Volume: Identifiable {
     let path: String
     let total: Double
     let free: Double
+    var ejectable = false
     var used: Double { max(0, total - free) }
     var fraction: Double { total > 0 ? used / total : 0 }
 }
@@ -33,6 +35,10 @@ struct Snapshot {
     var memoryTotal: Double = Double(ProcessInfo.processInfo.physicalMemory)
     var memoryWired: Double = 0
     var memoryCompressed: Double = 0
+    var memoryFree: Double = 0
+    var memoryCached: Double = 0
+    var memoryApp: Double = 0
+    var gpu: GPUInfo?
     var swapUsed: Double = 0
     var download: Double = 0
     var upload: Double = 0
@@ -82,6 +88,8 @@ final class MetricsReader: @unchecked Sendable {
         return "Mac"
     }()
 
+    func invalidateVolumes() { lock.lock(); diskTime = 0; cachedVolumes = []; lock.unlock() }
+
     func read() -> Snapshot {
         lock.lock()
         defer { lock.unlock() }
@@ -110,6 +118,9 @@ final class MetricsReader: @unchecked Sendable {
             // Match Activity Monitor's application + wired + compressed accounting.
             let appPages = max(0, Double(vm.internal_page_count) - Double(vm.purgeable_count))
             s.memoryUsed = min(s.memoryTotal, appPages * page + s.memoryWired + s.memoryCompressed)
+            s.memoryApp = appPages * page
+            s.memoryFree = Double(vm.free_count) * page
+            s.memoryCached = Double(vm.external_page_count) * page
             s.memoryAvailable = true
         }
         var swap = xsw_usage()
@@ -149,12 +160,13 @@ final class MetricsReader: @unchecked Sendable {
         previousTraffic = traffic
         previousTime = now
         if now - diskTime > 30 || cachedVolumes.isEmpty {
-            let keys: Set<URLResourceKey> = [.volumeNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityKey, .volumeIsBrowsableKey]
+            let keys: Set<URLResourceKey> = [.volumeNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityKey, .volumeIsBrowsableKey, .volumeIsEjectableKey, .volumeIsRemovableKey, .volumeIsInternalKey]
             let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: Array(keys), options: [.skipHiddenVolumes]) ?? [URL(fileURLWithPath: "/")]
             cachedVolumes = urls.compactMap { url in
                 guard let values = try? url.resourceValues(forKeys: keys), let total = values.volumeTotalCapacity,
                       total > 0, let free = values.volumeAvailableCapacity, values.volumeIsBrowsable != false else { return nil }
-                return Volume(name: values.volumeName ?? url.lastPathComponent, path: url.path, total: Double(total), free: Double(free))
+                let ejectable = url.path != "/" && (values.volumeIsEjectable == true || values.volumeIsRemovable == true || values.volumeIsInternal == false)
+                return Volume(name: values.volumeName ?? url.lastPathComponent, path: url.path, total: Double(total), free: Double(free), ejectable: ejectable)
             }
             diskTime = now
         }
@@ -173,6 +185,7 @@ final class MetricsReader: @unchecked Sendable {
                 break
             }
         }
+        s.gpu = SystemInfo.gpus().max { $0.utilization < $1.utilization }
         s.uptime = now
         s.thermal = ProcessInfo.processInfo.thermalState
         return s
@@ -185,7 +198,23 @@ final class MetricsReader: @unchecked Sendable {
     @Published var history: [Sample] = []
     @Published var selected: Section = .overview
     @Published var paused = false
+    @Published var apps: [AppUsage] = []
+    @Published var appHistory: [String: [AppSample]] = [:]
+    @Published var batteryHealth: BatteryHealth?
+    @Published var addresses = NetworkAddresses()
+    @Published var publicIP: String?
+    @Published var fetchingPublicIP = false
     let reader = MetricsReader()
+    let processes = ProcessSampler()
+    private var tick = 0
+
+    func forceDiskRefresh() { reader.invalidateVolumes() }
+
+    func fetchPublicIP() {
+        guard !fetchingPublicIP else { return }
+        fetchingPublicIP = true
+        Task { publicIP = await SystemInfo.publicIP(); fetchingPublicIP = false }
+    }
     private let queue = DispatchQueue(label: "dev.ividi.iSystemMonitor.metrics", qos: .utility)
     private var task: Task<Void, Never>?
     func start(preferences: Preferences) {
@@ -195,17 +224,50 @@ final class MetricsReader: @unchecked Sendable {
                 guard let self else { return }
                 if !self.paused {
                     let reader = self.reader
-                    let value = await withCheckedContinuation { continuation in
-                        self.queue.async { continuation.resume(returning: reader.read()) }
+                    let processes = self.processes
+                    let slow = self.tick % 15 == 0
+                    // All readings are taken off the main thread and published together, so the
+                    // interface updates once per tick instead of once per value.
+                    let (value, usage, battery, addresses) = await withCheckedContinuation { continuation in
+                        self.queue.async {
+                            let value = reader.read()
+                            continuation.resume(returning: (value, processes.sample(cores: max(1, value.cores.count)), slow ? SystemInfo.battery() : nil, slow ? SystemInfo.addresses() : nil))
+                        }
+                    }
+                    var history = self.history
+                    if value.cpuAvailable {
+                        history.append(Sample(date: Date(), cpu: value.cpu, memory: value.memoryFraction, download: value.download, upload: value.upload, gpu: value.gpu?.utilization ?? 0))
+                        history.removeAll { $0.date < Date().addingTimeInterval(-300) }
                     }
                     self.snapshot = value
-                    if value.cpuAvailable {
-                        self.history.append(Sample(date: Date(), cpu: value.cpu, memory: value.memoryFraction, download: value.download, upload: value.upload))
-                        self.history.removeAll { $0.date < Date().addingTimeInterval(-300) }
+                    self.history = history
+                    self.updateApps(usage)
+                    if slow { self.batteryHealth = battery; if let addresses, addresses != self.addresses { self.addresses = addresses } }
+                    self.tick += 1
+                    AlertEngine.shared.evaluate(value, preferences: preferences)
+                    WebServer.shared.apply(.init(enabled: preferences.webEnabled, lan: preferences.webLAN, port: preferences.webPort, key: preferences.webKey, allowed: preferences.webAllowedIPs))
+                    if preferences.webEnabled {
+                        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+                        let metrics = (try? encoder.encode(WebMetrics(value))) ?? Data("{}".utf8)
+                        let apps = (try? encoder.encode(self.apps.prefix(20).map { ["name": $0.name, "id": $0.id, "cpu": String(format: "%.3f", $0.cpu), "memory": String(Int($0.memory))] })) ?? Data("[]".utf8)
+                        WebServer.shared.update(metrics: metrics, apps: apps)
                     }
                 }
                 try? await Task.sleep(nanoseconds: UInt64(preferences.interval * 1_000_000_000))
             }
         }
+    }
+
+    private func updateApps(_ usage: [AppUsage]) {
+        apps = usage.sorted { $0.cpu > $1.cpu }
+        let now = Date()
+        var history = appHistory
+        for app in usage { history[app.id, default: []].append(AppSample(date: now, cpu: app.cpu, memory: app.memory)) }
+        let alive = Set(usage.map(\.id))
+        for key in history.keys {
+            if !alive.contains(key) { history[key] = nil; continue }
+            history[key]?.removeAll { $0.date < now.addingTimeInterval(-300) }
+        }
+        appHistory = history
     }
 }

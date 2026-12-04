@@ -11,5 +11,6 @@
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSLocalNetworkUsageDescription</key><string>Only used when you turn on web access in Settings, so other devices on your network can view this Mac's statistics.</string>
 <key>NSHumanReadableCopyright</key><string>Developed by David Arsénio Martins</string>
 </dict></plist>

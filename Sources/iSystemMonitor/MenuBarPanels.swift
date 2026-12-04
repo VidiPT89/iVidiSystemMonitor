@@ -3,7 +3,7 @@ import Charts
 
 /// One menu bar item per metric, each with its own panel.
 enum MenuMetric: String, CaseIterable, Identifiable {
-    case cpu, memory, disk, network
+    case cpu, gpu, memory, disk, network, battery
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -11,6 +11,8 @@ enum MenuMetric: String, CaseIterable, Identifiable {
         case .memory: return "memorychip"
         case .disk: return "internaldrive"
         case .network: return "arrow.down.circle"
+        case .gpu: return "cube.transparent"
+        case .battery: return "battery.75percent"
         }
     }
     var section: Section {
@@ -19,6 +21,8 @@ enum MenuMetric: String, CaseIterable, Identifiable {
         case .memory: return .memory
         case .disk: return .storage
         case .network: return .network
+        case .gpu: return .processor
+        case .battery: return .battery
         }
     }
     var color: Color {
@@ -27,6 +31,8 @@ enum MenuMetric: String, CaseIterable, Identifiable {
         case .memory: return violetAccent
         case .disk: return .orange
         case .network: return Color(red: 0.26, green: 0.60, blue: 0.94)
+        case .gpu: return pinkAccent
+        case .battery: return Color(red: 0.18, green: 0.76, blue: 0.62)
         }
     }
     @MainActor func value(_ s: Snapshot) -> String {
@@ -35,13 +41,28 @@ enum MenuMetric: String, CaseIterable, Identifiable {
         case .memory: return s.memoryAvailable ? Display.percent(s.memoryFraction) : "…"
         case .disk: return s.volumes.first.map { Display.percent($0.fraction) } ?? "…"
         case .network: return Display.rate(s.download)
+        case .gpu: return s.gpu.map { Display.percent($0.utilization) } ?? "…"
+        case .battery: return s.battery.map(Display.percent) ?? "AC"
         }
     }
 }
 
 enum MenuBarIcon {
     /// The menu bar keeps only one image per item, so icon and value are drawn into one template image.
+    @MainActor private static var cache: [String: NSImage] = [:]
+
+    /// Cached by symbol and text: the scene body runs on every update, but a label only needs
+    /// drawing when its text changes.
     @MainActor static func image(symbol: String, value: String) -> NSImage {
+        let key = symbol + "|" + value
+        if let hit = cache[key] { return hit }
+        if cache.count > 400 { cache.removeAll() }
+        let image = render(symbol: symbol, value: value)
+        cache[key] = image
+        return image
+    }
+
+    @MainActor private static func render(symbol: String, value: String) -> NSImage {
         let label = HStack(spacing: 3) {
             Image(systemName: symbol).font(.system(size: 12, weight: .medium))
             if !value.isEmpty { Text(value).font(.system(size: 12, weight: .medium)).monospacedDigit() }
@@ -81,7 +102,7 @@ struct MetricPanel: View {
                 .frame(width: 40, height: 40).background(metric.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                 .symbolEffect(.bounce, options: .nonRepeating, value: motion)
             VStack(alignment: .leading, spacing: 2) {
-                Text(metric.section.title(p).uppercased()).font(.system(size: 10, weight: .semibold)).tracking(1.5).foregroundStyle(.secondary)
+                Text(metric == .gpu ? "GPU" : metric.section.title(p).uppercased()).font(.system(size: 10, weight: .semibold)).tracking(1.5).foregroundStyle(.secondary)
                 Text(metric.value(m.snapshot)).font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
                     .contentTransition(.numericText()).animation(motion ? .easeInOut(duration: 0.35) : nil, value: metric.value(m.snapshot))
             }
@@ -144,6 +165,26 @@ struct MetricPanel: View {
                 row("↓ Download", Display.rate(s.download))
                 row("↑ Upload", Display.rate(s.upload))
                 row(p.t("Interfaces", "Interfaces"), s.interfaces.isEmpty ? p.t("nenhuma ativa", "none active") : s.interfaces.joined(separator: ", "))
+                if let ip = m.addresses.local.first { row(p.t("IP local", "Local IP"), ip.address) }
+            }
+        case .gpu:
+            VStack(alignment: .leading, spacing: 12) {
+                chart(\.gpu, percent: true)
+                if let gpu = s.gpu {
+                    row(p.t("Modelo", "Model"), gpu.name)
+                    row(p.t("Memória gráfica", "Graphics memory"), Display.bytes(gpu.memoryInUse))
+                }
+            }
+        case .battery:
+            VStack(alignment: .leading, spacing: 8) {
+                if let level = s.battery { ProgressView(value: level).tint(metric.color) }
+                row(p.t("Estado", "State"), s.charging ? p.t("A carregar", "Charging") : s.onAC ? p.t("Ligado à corrente", "On power") : p.t("Bateria", "Battery"))
+                if let time = s.batteryTime { row(p.t("Estimativa", "Estimate"), "\(time / 60)h \(time % 60)m") }
+                if let h = m.batteryHealth {
+                    if let health = h.health { row(p.t("Saúde", "Health"), Display.percent(health)) }
+                    if let cycles = h.cycles { row(p.t("Ciclos", "Cycles"), "\(cycles)") }
+                    if let t = h.temperature { row(p.t("Temperatura", "Temperature"), String(format: "%.1f °C", t)) }
+                }
             }
         }
     }
@@ -168,13 +209,7 @@ struct MetricPanel: View {
     }
 
     private func chart(_ key: KeyPath<Sample, Double>, percent: Bool) -> some View {
-        Chart(m.history) { sample in
-            AreaMark(x: .value("Time", sample.date), y: .value("Value", sample[keyPath: key]))
-                .foregroundStyle(LinearGradient(colors: [metric.color.opacity(0.3), metric.color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
-            LineMark(x: .value("Time", sample.date), y: .value("Value", sample[keyPath: key])).foregroundStyle(metric.color).lineStyle(StrokeStyle(lineWidth: 2))
-        }
-        .chartXAxis(.hidden).chartYAxis(.hidden)
-        .chartYScale(domain: 0...(percent ? 1 : max(1024, (m.history.map { $0[keyPath: key] }.max() ?? 0) * 1.15)))
-        .frame(height: 70)
+        let values = m.history.map { $0[keyPath: key] }
+        return Sparkline(values: values, maximum: percent ? 1 : max(1024, (values.max() ?? 0) * 1.15), color: metric.color).frame(height: 70)
     }
 }
