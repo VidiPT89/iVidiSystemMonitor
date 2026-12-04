@@ -1,0 +1,62 @@
+# App Store metadata
+
+- **Name:** iSystemMonitor
+- **Subtitle:** System stats and memory cleaner
+- **Bundle ID / SKU:** dev.ividi.iSystemMonitor / isystemmonitor-mac
+- **Category:** Utilities (secondary: Productivity)
+- **Price:** Free
+- **Copyright:** 2026 David Arsénio Martins
+- **Support URL:** https://github.com/VidiPT89/iSystemMonitor
+- **Marketing URL:** https://ividi.dev/
+- **Privacy policy URL:** https://github.com/VidiPT89/iSystemMonitor/blob/main/PRIVACY.md
+- **Age rating:** 4+ (no objectionable content)
+- **App Privacy:** Data Not Collected
+
+## Promotional text
+Every detail of your Mac, live in the menu bar. Free up memory in seconds, no password needed.
+
+## Description
+iSystemMonitor puts your Mac's vital signs in the menu bar and gives you a beautiful dashboard for everything else.
+
+MENU BAR
+• Separate items for CPU, GPU, memory, disk, network and battery, each with its own detailed panel
+• Turn each item on or off and reorder them as you like
+
+MEMORY CLEANUP
+• Quick clean frees memory in a second or two, from the menu bar, the Dock, a keyboard shortcut or a global hotkey
+• Deep clean writes pending data to disk, frees memory and shows which apps use the most RAM, helpers included
+• Never asks for a password
+
+DASHBOARD
+• Overview of processor, memory, storage, network and power
+• Per-core CPU load and GPU utilization
+• Memory breakdown: apps, wired, compressed, cache and free
+• CPU and memory for every open app, with five minutes of history
+• Disk space for every volume, eject external disks, and a large file finder
+• Download and upload rates, local IP addresses and, on request, your public IP
+• Battery level, health, charge cycles and temperature
+
+ALERTS, EXPORT AND WEB ACCESS
+• Optional notifications when CPU or memory stay high, the disk is almost full, the battery is low or the Mac runs hot
+• Export history and per-app usage as CSV
+• Optional read-only web dashboard and JSON API, protected by a passkey
+
+MADE FOR MACOS
+• Native SwiftUI app with smooth animations that respect Reduce Motion
+• Light, Dark or System appearance
+• English and Portuguese (Portugal)
+• Open at login, optional menu-bar-only mode without a Dock icon
+• Light on resources: about 1–2% CPU with just the menu bar
+
+Everything stays on your Mac. iSystemMonitor collects no data.
+
+Developed by David Arsénio Martins — ividi.dev
+
+## Keywords
+system monitor,cpu,memory,ram cleaner,menu bar,stats,gpu,battery,network,disk,activity,performance
+
+## Review notes
+iSystemMonitor is a system monitor that lives in the menu bar. No account or sign-in is needed.
+Memory cleanup ("Quick clean" / "Deep clean") works inside the App Sandbox without any privileged command: the app briefly reserves memory so macOS releases cached files and compresses idle memory, then frees it immediately (capped at half the RAM, about 1–2 seconds). Deep clean then lists the apps using the most memory; "Show" brings an app to the front so the user can quit it.
+Web access is off by default. When turned on in Settings it serves a read-only dashboard on port 8089 bound to localhost; every API request requires the passkey shown in Settings. The local network option is opt-in (network.server entitlement).
+The public IP is fetched from api.ipify.org only when the user presses "Show" in the Network section.
