@@ -26,7 +26,8 @@
 - ✅ Notifications when CPU, memory, disk, battery or temperature cross your limits, with a quick clean action
 - ✅ CSV export of the metric history and per-app usage
 - ✅ Optional read-only web dashboard and REST API (`/api/metrics`, `/api/apps`), protected by a passkey, local-only by default with an IP allow list for the local network
-- ✅ Portuguese (Portugal) and English, switchable in Settings
+- ✅ English by default, with Portuguese (Portugal) in Settings; numbers follow the chosen language
+- ✅ Open at login and optional menu-bar-only mode without a Dock icon
 - ✅ Dark, light and system appearance
 - ✅ Animated cleanup ring, sliding navigation, staggered cards, numeric transitions and reduced motion support
 - ✅ Configurable refresh interval and pause/resume controls
@@ -57,29 +58,45 @@
 ```bash
 git clone https://github.com/VidiPT89/iSystemMonitor.git
 cd iSystemMonitor
-scripts/build-app.sh
-open build/iSystemMonitor.app
+scripts/install.sh
 ```
 
-Drag the built app to Applications if desired. The script builds for the current Mac's architecture and applies an ad hoc local signature. Distribution outside your own Mac requires Developer ID signing and notarization; this repository does not include a notarized installer.
+`scripts/install.sh` builds the app, installs it in `/Applications` (replacing an older copy) and opens it. To build without installing, run `scripts/build-app.sh` and open `build/iSystemMonitor.app`. The app uses an ad hoc local signature; distribution outside your own Mac requires Developer ID signing and notarization, which this repository does not include.
 
 For development, open `Package.swift` in Xcode or use `swift run`.
 
 ## 📖 Usage
 
-1. Open the app to see the dashboard and menu bar indicators.
-2. Select a resource in the sidebar for details, or click the menu bar item for a compact summary.
-3. Open **Settings** to choose language, appearance, visible indicators and a 1, 2 or 5 second refresh interval.
-4. Use **Live** to pause or resume sampling. History is kept in memory for up to five minutes and is not saved to disk.
-5. In **Memory**, choose **Clean memory** for an optional file-cache purge. Confirm the explanation and authorize through the macOS prompt. Cancelling leaves the operation unperformed.
+1. The app starts in English; switch to Portuguese (Portugal) in **Settings**, together with appearance, menu bar items, refresh interval, alerts and web access.
+2. Each menu bar item (CPU, GPU, memory, disk, network, battery) opens its own panel. Turn items on or off in Settings, or ⌘-drag them to reorder.
+3. The dashboard has Overview, Processor, Memory, Storage, Network, Power and Apps sections. Closing it keeps the menu bar items running.
+4. **Open at login** and **Show icon in the Dock** are in Settings → Startup and Dock.
+5. Use **Live** to pause or resume sampling. History is kept in memory for five minutes and is never written to disk unless you export it.
 
 ### Memory cleanup
 
-macOS already manages RAM automatically. The cleanup command uses the system's `/usr/sbin/purge` utility to flush file caches. It does **not** release memory still owned by running applications, close processes or guarantee a speed improvement. A cold cache can temporarily slow file access. The app never allocates large amounts of memory to force pressure, and does not run cleanup automatically. No administrator password is collected or stored by the app.
+- **Quick clean** runs macOS's `/usr/sbin/purge` to release the file cache. Available from the dashboard, every menu bar memory panel, the Dock menu, `⇧⌘K` and the global shortcut `⌃⌥⌘K`.
+- **Deep clean** (`⌥⇧⌘K`) writes pending data to disk, releases the cache and then lists the apps using the most memory (helper processes included). Quitting the apps you select is the only way to free the RAM they hold; each app may ask to save open work. Nothing is quit without your choice.
+- The first cleanup asks for your administrator password once and adds a sudoers rule that lets your account run only `/usr/sbin/purge` without a password. Turn **Clean without asking for a password** off in Settings to remove the rule.
+
+macOS already manages RAM automatically. Purging does not release memory owned by running apps and does not guarantee a speed improvement; a cold cache can briefly slow file access. The app never allocates memory to force pressure and never cleans automatically.
+
+### Alerts, export and web access
+
+- **Alerts** (off by default) notify you when CPU or memory stay above your limit for 30 seconds, when the disk is almost full, the battery is low or the Mac runs hot. Each alert repeats at most every 15 minutes; the memory alert has a Quick clean button.
+- **Export** the five-minute history or per-app usage as CSV from Settings or the Apps section.
+- **Web access** (off by default) serves a read-only dashboard and a JSON API on port 8089. Every API request needs the `X-API-Key` header with the passkey shown in Settings:
+
+```bash
+curl -H "X-API-Key: <passkey>" http://localhost:8089/api/metrics
+curl -H "X-API-Key: <passkey>" http://localhost:8089/api/apps
+```
+
+It listens on this Mac only unless you allow the local network, where you can restrict it to specific IP addresses. The connection is plain HTTP, so use it only on networks you trust.
 
 ### Reading the metrics
 
-CPU percentages are calculated from differences between samples; the first reading needs a second sample. RAM is an estimate based on Mach virtual-memory statistics and may differ slightly from Activity Monitor. Network rates measure observed traffic, including local traffic, rather than your broadband connection's maximum speed. Physical `en*` interfaces are counted to avoid counting VPN tunnels twice. Storage refreshes every 30 seconds; APFS volumes can share free space. Thermal state is supplied by macOS, not a temperature measurement. Battery details appear only when supplied by the hardware.
+CPU percentages come from differences between samples; per-app CPU uses 100% for one full core. Memory follows Activity Monitor's accounting (apps + wired + compressed); cache is file-backed memory macOS can reclaim at any time. GPU utilization comes from the graphics driver's statistics. Network rates measure observed traffic, including local traffic, not your broadband speed; the public IP is only requested when you press **Show** (api.ipify.org). APFS volumes can share free space. Battery health compares the current full-charge capacity with the design capacity. The large file finder searches your home folder, skips `Library`, and deleting moves files to the Trash.
 
 ## 🧪 Testing
 
@@ -88,7 +105,7 @@ swift test
 scripts/build-app.sh
 ```
 
-Tests cover CPU accounting, counter wrap, missing samples, network counter resets and live metric bounds. The administrator-authorized cleanup is intentionally not invoked by automated tests.
+Tests cover CPU accounting, counter wrap, network counter resets, live metric bounds, per-app sampling and helper attribution, battery and route parsing, alert timing, CSV escaping, locale-aware formatting, the sudoers rule script (run unprivileged against a temporary file) and the web server end to end (401 without the passkey, 200 with it). The administrator-authorized cleanup itself is intentionally not invoked by automated tests.
 
 ## 📄 License
 

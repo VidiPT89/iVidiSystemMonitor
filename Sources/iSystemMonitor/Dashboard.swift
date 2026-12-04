@@ -86,7 +86,7 @@ struct Dashboard: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(p.t("CADA DETALHE. EM TEMPO REAL.", "EVERY DETAIL. IN REAL TIME.")).font(.system(size: 10, weight: .semibold, design: .monospaced)).tracking(2).foregroundStyle(.secondary)
                 Text(m.selected.title(p)).font(.system(size: 32, weight: .bold, design: .rounded))
-                Text(p.t("Um olhar mais atento ao teu Mac.", "A closer look at your Mac.")).font(.system(size: 13)).foregroundStyle(.secondary)
+                Text(subtitle).font(.system(size: 13)).foregroundStyle(.secondary)
             }
             Spacer()
             if m.selected != .settings {
@@ -98,6 +98,18 @@ struct Dashboard: View {
                         .font(.system(size: 11, weight: .semibold)).padding(10).background(mint.opacity(0.1), in: Capsule())
                 }.buttonStyle(PressableStyle()).foregroundStyle(mint).help(p.t("Pausar ou retomar leituras", "Pause or resume readings"))
             }
+        }
+    }
+    var subtitle: String {
+        switch m.selected {
+        case .overview: return p.t("Um olhar mais atento ao teu Mac.", "A closer look at your Mac.")
+        case .processor: return p.t("Carga em cada núcleo, GPU e as apps mais exigentes.", "Load on every core, the GPU and the busiest apps.")
+        case .memory: return p.t("Para onde vai a RAM e como a libertar.", "Where your RAM goes and how to free it.")
+        case .storage: return p.t("Espaço nos discos e os ficheiros que mais ocupam.", "Disk space and the files taking the most room.")
+        case .network: return p.t("Tráfego em tempo real e endereços.", "Live traffic and addresses.")
+        case .battery: return p.t("Carga, saúde da bateria e temperatura.", "Charge, battery health and temperature.")
+        case .apps: return p.t("CPU e memória de cada app, com histórico.", "CPU and memory for every app, with history.")
+        case .settings: return p.t("Idioma, aparência, alertas e acesso web.", "Language, appearance, alerts and web access.")
         }
     }
     var overview: some View {
@@ -277,6 +289,7 @@ struct Dashboard: View {
                 Picker(p.t("Aparência", "Appearance"), selection: $p.appearance) { Text(p.t("Sistema", "System")).tag("system"); Text(p.t("Claro", "Light")).tag("light"); Text(p.t("Escuro", "Dark")).tag("dark") }.pickerStyle(.segmented)
                 Toggle(p.t("Reduzir movimento", "Reduce motion"), isOn: $p.reduceMotion)
             }.reveal(0)
+            StartupCard().reveal(0)
             card {
                 Text(p.t("Limpeza de memória", "Memory cleanup")).font(.headline)
                 Toggle(p.t("Pedir confirmação nos botões", "Ask for confirmation on buttons"), isOn: $p.confirmBeforeCleaning)
@@ -303,7 +316,7 @@ struct Dashboard: View {
             WebAccessCard().reveal(3)
             ExportCard().reveal(3)
             card {
-                HStack { BrandMark(size: 60); VStack(alignment: .leading, spacing: 5) { Text("iSystemMonitor").font(.headline); Text("1.0.0").font(.caption).foregroundStyle(.secondary) } }
+                HStack { BrandMark(size: 60); VStack(alignment: .leading, spacing: 5) { Text("iSystemMonitor").font(.headline); Text(p.t("Versão ", "Version ") + AppPresence.version).font(.caption).foregroundStyle(.secondary) } }
                 Text("Developed by David Arsénio Martins").font(.system(size: 13, weight: .medium))
                 HStack(spacing: 20) { Link("ividi.dev ↗", destination: URL(string: "https://ividi.dev/")!); Link("GitHub ↗", destination: URL(string: "https://github.com/VidiPT89/")!) }.font(.caption)
                 Text(p.t("Os dados ficam no teu Mac. Sem contas, sem recolha de dados.", "Your data stays on your Mac. No accounts, no data collection.")).font(.caption).foregroundStyle(.secondary)

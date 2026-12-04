@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             Monitor.shared.start(preferences: .shared)
             AlertEngine.shared.configure()
+            if !Preferences.shared.showInDock { AppPresence.shared.applyDockIcon(false) }
         }
         GlobalHotKey.shared.action = { Task { @MainActor in MemoryCleaner.shared.clean() } }
         GlobalHotKey.shared.setEnabled(UserDefaults.standard.object(forKey: "globalShortcut") as? Bool ?? true)
@@ -37,6 +38,7 @@ struct SystemMonitorApp: App {
         Window("iSystemMonitor", id: "dashboard") {
             Dashboard().environmentObject(preferences).environmentObject(monitor)
                 .preferredColorScheme(preferences.scheme)
+                .environment(\.locale, preferences.locale)
                 .motionAware(preferences)
         }
         .defaultSize(width: 1080, height: 820)
@@ -67,6 +69,7 @@ struct SystemMonitorApp: App {
         MenuBarExtra(isInserted: Binding(get: { !(preferences.showCPU || preferences.showMemory || preferences.showDisk || preferences.showNetwork || preferences.showGPU || preferences.showBattery) }, set: { _ in })) {
             MenuPanel().environmentObject(preferences).environmentObject(monitor)
                 .preferredColorScheme(preferences.scheme)
+                .environment(\.locale, preferences.locale)
                 .motionAware(preferences)
         } label: {
             Image(nsImage: MenuBarIcon.image(symbol: cleaner.running ? "sparkles" : "waveform.path.ecg", value: ""))
@@ -77,6 +80,7 @@ struct SystemMonitorApp: App {
         MenuBarExtra(isInserted: isOn) {
             MetricPanel(metric: metric).environmentObject(preferences).environmentObject(monitor)
                 .preferredColorScheme(preferences.scheme)
+                .environment(\.locale, preferences.locale)
                 .motionAware(preferences)
         } label: {
             Image(nsImage: MenuBarIcon.image(symbol: metric == .memory && cleaner.running ? "sparkles" : metric.symbol, value: metric.value(monitor.snapshot)))

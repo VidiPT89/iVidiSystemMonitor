@@ -325,7 +325,7 @@ struct BatteryHealthCard: View {
                 }
                 if let cycles = b.cycles { InfoRow(title: p.t("Ciclos de carga", "Charge cycles"), value: "\(cycles)") }
                 if let full = b.fullCapacity, let design = b.designCapacity { InfoRow(title: p.t("Capacidade", "Capacity"), value: "\(full) / \(design) mAh") }
-                if let t = b.temperature { InfoRow(title: p.t("Temperatura", "Temperature"), value: String(format: "%.1f °C", t)) }
+                if let t = b.temperature { InfoRow(title: p.t("Temperatura", "Temperature"), value: Display.temperature(t)) }
             } else {
                 Text(p.t("Este Mac não tem bateria.", "This Mac has no battery.")).foregroundStyle(.secondary)
             }
@@ -413,5 +413,28 @@ struct ExportCard: View {
                 Button { CSVExporter.save(CSVExporter.apps(m.apps), name: "iSystemMonitor-apps.csv") } label: { Label(p.t("Apps (CSV)", "Apps (CSV)"), systemImage: "square.stack.3d.up") }
             }
         }
+    }
+}
+
+struct StartupCard: View {
+    @EnvironmentObject var p: Preferences
+    @ObservedObject var presence = AppPresence.shared
+    var body: some View {
+        Card {
+            CardTitle(text: p.t("Arranque e Dock", "Startup and Dock"), symbol: "power.circle", color: mintAccent)
+            Toggle(p.t("Abrir ao iniciar sessão", "Open at login"), isOn: Binding(get: { presence.launchAtLogin || presence.needsApproval }, set: { presence.setLaunchAtLogin($0) }))
+            if presence.needsApproval {
+                HStack {
+                    Label(p.t("Falta autorizar nas Definições do Sistema.", "Needs approval in System Settings."), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Button(p.t("Abrir", "Open")) { presence.openLoginItemsSettings() }.buttonStyle(.link)
+                }.font(.caption)
+            }
+            if presence.loginError {
+                Text(p.t("Não foi possível alterar. Move a app para a pasta Aplicações e tenta de novo.", "Could not change this. Move the app to the Applications folder and try again.")).font(.caption).foregroundStyle(.orange)
+            }
+            Toggle(p.t("Mostrar ícone no Dock", "Show icon in the Dock"), isOn: $p.showInDock)
+            Text(p.t("Sem ícone no Dock, a app fica só na barra de menus; o painel abre a partir dos ícones no topo do ecrã.", "Without a Dock icon the app lives in the menu bar; open the dashboard from the icons at the top of the screen.")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .onAppear { presence.refresh() }
     }
 }

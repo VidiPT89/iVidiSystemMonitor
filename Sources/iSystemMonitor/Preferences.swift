@@ -31,7 +31,7 @@ enum Section: String, CaseIterable, Identifiable {
 
 final class Preferences: ObservableObject {
     static let shared = Preferences()
-    @Published var language: String { didSet { UserDefaults.standard.set(language, forKey: "language") } }
+    @Published var language: String { didSet { UserDefaults.standard.set(language, forKey: "language"); Display.locale = locale } }
     @Published var appearance: String { didSet { UserDefaults.standard.set(appearance, forKey: "appearance") } }
     @Published var interval: Double { didSet { UserDefaults.standard.set(interval, forKey: "interval") } }
     @Published var showCPU: Bool { didSet { UserDefaults.standard.set(showCPU, forKey: "showCPU") } }
@@ -54,10 +54,12 @@ final class Preferences: ObservableObject {
     @Published var webPort: Int { didSet { UserDefaults.standard.set(webPort, forKey: "webPort") } }
     @Published var webAllowedIPs: String { didSet { UserDefaults.standard.set(webAllowedIPs, forKey: "webAllowedIPs") } }
     @Published var largeFileMinimum: Double { didSet { UserDefaults.standard.set(largeFileMinimum, forKey: "largeFileMinimum") } }
+    @Published var showInDock: Bool { didSet { UserDefaults.standard.set(showInDock, forKey: "showInDock"); let v = showInDock; Task { @MainActor in AppPresence.shared.applyDockIcon(v) } } }
     @Published private(set) var webKey: String
     init() {
         let d = UserDefaults.standard
-        language = d.string(forKey: "language") ?? (Locale.preferredLanguages.first?.hasPrefix("pt") == true ? "pt-PT" : "en")
+        // English by default; Portuguese only when the user picks it in Settings.
+        language = d.string(forKey: "language") ?? "en"
         appearance = d.string(forKey: "appearance") ?? "system"
         interval = [1.0, 2.0, 5.0].contains(d.double(forKey: "interval")) ? d.double(forKey: "interval") : 2
         showCPU = d.object(forKey: "showCPU") as? Bool ?? true
@@ -80,8 +82,10 @@ final class Preferences: ObservableObject {
         webPort = d.object(forKey: "webPort") as? Int ?? 8089
         webAllowedIPs = d.object(forKey: "webAllowedIPs") as? String ?? ""
         largeFileMinimum = d.object(forKey: "largeFileMinimum") as? Double ?? 500_000_000
+        showInDock = d.object(forKey: "showInDock") as? Bool ?? true
         webKey = d.string(forKey: "webKey") ?? Preferences.newKey()
         d.set(webKey, forKey: "webKey")
+        Display.locale = locale
     }
 
     func regenerateWebKey() { webKey = Preferences.newKey(); UserDefaults.standard.set(webKey, forKey: "webKey") }
@@ -100,16 +104,46 @@ final class Preferences: ObservableObject {
             DispatchQueue.main.async { self[keyPath: key] = value }
         })
     }
+    var locale: Locale { Locale(identifier: language == "pt-PT" ? "pt_PT" : "en_US") }
     func t(_ pt: String, _ en: String) -> String { language == "pt-PT" ? pt : en }
     var scheme: ColorScheme? { appearance == "dark" ? .dark : appearance == "light" ? .light : nil }
 }
 
 enum Display {
+    /// Follows the app's language, not the system's, so English shows "14.39 GB" and Portuguese "14,39 GB".
+    nonisolated(unsafe) static var locale = Locale(identifier: "en")
+
     static func bytes(_ value: Double) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(max(0, min(value, Double(Int64.max / 2)))), countStyle: .binary)
+        let units = ["B", "KB", "MB", "GB", "TB", "PB"]
+        var amount = max(0, value)
+        var index = 0
+        while amount >= 1024 && index < units.count - 1 { amount /= 1024; index += 1 }
+        var digits = index == 0 ? 0 : index == 1 ? 0 : index == 2 ? 1 : 2
+        if abs(amount - amount.rounded()) < 0.005 { digits = 0 } // "24 GB", not "24.00 GB"
+        return number(amount, digits: digits) + " " + units[index]
     }
     static func rate(_ value: Double) -> String { bytes(value) + "/s" }
     static func percent(_ value: Double) -> String { String(format: "%.0f%%", value * 100) }
+    nonisolated(unsafe) private static var formatters: [String: NumberFormatter] = [:]
+    private static let formatterLock = NSLock()
+
+    static func number(_ value: Double, digits: Int) -> String {
+        let key = locale.identifier + "|\(digits)"
+        formatterLock.lock(); defer { formatterLock.unlock() }
+        let f: NumberFormatter
+        if let cached = formatters[key] { f = cached } else {
+            f = NumberFormatter()
+            f.locale = locale
+            f.numberStyle = .decimal
+            f.usesGroupingSeparator = false
+            f.roundingMode = .halfUp
+            f.minimumFractionDigits = digits
+            f.maximumFractionDigits = digits
+            formatters[key] = f
+        }
+        return f.string(from: NSNumber(value: value)) ?? String(format: "%.\(digits)f", value)
+    }
+    static func temperature(_ celsius: Double) -> String { number(celsius, digits: 1) + " °C" }
     static func duration(_ seconds: TimeInterval) -> String {
         let minutes = Int(seconds) / 60
         return "\(minutes / 1440)d \((minutes / 60) % 24)h \(minutes % 60)m"

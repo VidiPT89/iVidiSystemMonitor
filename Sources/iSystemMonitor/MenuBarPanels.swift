@@ -183,7 +183,7 @@ struct MetricPanel: View {
                 if let h = m.batteryHealth {
                     if let health = h.health { row(p.t("Saúde", "Health"), Display.percent(health)) }
                     if let cycles = h.cycles { row(p.t("Ciclos", "Cycles"), "\(cycles)") }
-                    if let t = h.temperature { row(p.t("Temperatura", "Temperature"), String(format: "%.1f °C", t)) }
+                    if let t = h.temperature { row(p.t("Temperatura", "Temperature"), Display.temperature(t)) }
                 }
             }
         }

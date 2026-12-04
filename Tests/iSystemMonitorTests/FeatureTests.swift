@@ -85,3 +85,19 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(try get("/nope", key: nil).0, 404)
     }
 }
+
+final class FormattingTests: XCTestCase {
+    override func tearDown() { Display.locale = Locale(identifier: "en_US") }
+    func testBytesFollowTheAppLanguage() {
+        Display.locale = Locale(identifier: "en_US")
+        XCTAssertEqual(Display.bytes(15.68 * 1_073_741_824), "15.68 GB")
+        XCTAssertEqual(Display.bytes(37 * 1024), "37 KB")
+        XCTAssertEqual(Display.bytes(1.5 * 1_048_576), "1.5 MB")
+        XCTAssertEqual(Display.bytes(512), "512 B")
+        XCTAssertEqual(Display.bytes(24 * 1_073_741_824), "24 GB")
+        XCTAssertEqual(Display.temperature(31.25), "31.3 °C")
+        Display.locale = Locale(identifier: "pt_PT")
+        XCTAssertEqual(Display.bytes(15.68 * 1_073_741_824), "15,68 GB")
+        XCTAssertEqual(Display.temperature(31.25), "31,3 °C")
+    }
+}

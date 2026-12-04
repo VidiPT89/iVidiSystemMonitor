@@ -146,7 +146,8 @@ final class MetricsReader: @unchecked Sendable {
             }
             freeifaddrs(address)
         }
-        s.interfaces = traffic.keys.sorted()
+        // Only interfaces that have carried traffic; idle Thunderbolt/bridge ports are noise.
+        s.interfaces = traffic.filter { $0.value.received + $0.value.sent > 0 }.keys.sorted()
         if let previousTime {
             let elapsed = now - previousTime
             for (name, value) in traffic {
@@ -196,7 +197,8 @@ final class MetricsReader: @unchecked Sendable {
     static let shared = Monitor()
     @Published var snapshot = Snapshot()
     @Published var history: [Sample] = []
-    @Published var selected: Section = .overview
+    /// `-initialSection apps` on launch opens that section (used for screenshots and checks).
+    @Published var selected: Section = UserDefaults.standard.string(forKey: "initialSection").flatMap(Section.init(rawValue:)) ?? .overview
     @Published var paused = false
     @Published var apps: [AppUsage] = []
     @Published var appHistory: [String: [AppSample]] = [:]
