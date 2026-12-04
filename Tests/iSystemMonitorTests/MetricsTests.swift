@@ -37,4 +37,16 @@ final class MetricsTests: XCTestCase {
         XCTAssertEqual(MemoryStats.freed(before: 400, after: 100), 0)
         XCTAssertGreaterThan(MemoryStats.reclaimableBytes(), 0)
     }
+    func testPasswordlessRuleScriptSurvivesAppleScriptQuoting() throws {
+        // Same script the app runs as admin, pointed at a temp file and without chown, run unprivileged.
+        let target = FileManager.default.temporaryDirectory.appendingPathComponent("isystemmonitor-rule-\(UUID().uuidString)").path
+        let shell = try XCTUnwrap(MemoryCleaner.installCommand())
+            .replacingOccurrences(of: "/usr/sbin/chown root:wheel \"$f\"; ", with: "")
+            .replacingOccurrences(of: MemoryCleaner.ruleFile, with: target)
+        var error: NSDictionary?
+        _ = NSAppleScript(source: MemoryCleaner.appleScript(shell, admin: false))?.executeAndReturnError(&error)
+        XCTAssertNil(error)
+        defer { try? FileManager.default.removeItem(atPath: target) }
+        XCTAssertEqual(try String(contentsOfFile: target, encoding: .utf8), "\(NSUserName()) ALL=(root) NOPASSWD: /usr/sbin/purge\n")
+    }
 }

@@ -21,6 +21,7 @@ import Darwin
     /// True when a sudoers rule lets this user run only /usr/sbin/purge without a password.
     @Published private(set) var passwordless = false
     @Published private(set) var configuring = false
+    @Published private(set) var setupFailed = false
     nonisolated static let ruleFile = "/etc/sudoers.d/isystemmonitor-purge"
 
     private init() { refreshPasswordless() }
@@ -51,21 +52,50 @@ import Darwin
         }
     }
 
-    /// Installs or removes the sudoers rule. macOS asks for the password once for this change.
-    func setPasswordless(_ enabled: Bool) {
-        guard !configuring, enabled != passwordless else { return }
-        let user = NSUserName()
-        guard user.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil else { return }
-        configuring = true
-        let command = enabled
-            ? "umask 077; f=$(/usr/bin/mktemp /tmp/isystemmonitor.XXXXXX) || exit 1; /usr/bin/printf '%s ALL=(root) NOPASSWD: /usr/sbin/purge\\n' '\(user)' > \"$f\"; if /usr/sbin/visudo -cf \"$f\" >/dev/null; then /bin/chmod 440 \"$f\"; /usr/sbin/chown root:wheel \"$f\"; /bin/mv \"$f\" \(Self.ruleFile); else /bin/rm -f \"$f\"; exit 1; fi"
-            : "/bin/rm -f \(Self.ruleFile)"
+    /// One password prompt that cleans now and installs the rule, so later cleans are silent.
+    func cleanAndRemember() {
+        guard !running, !configuring, let install = Self.installCommand() else { return }
+        resetTask?.cancel()
+        phase = .cleaning; configuring = true; setupFailed = false
+        let before = MemoryStats.reclaimableBytes()
         DispatchQueue.global(qos: .userInitiated).async {
-            _ = Self.runAsAdmin(command)
-            DispatchQueue.main.async { self.configuring = false; self.refreshPasswordless() }
+            let outcome = Self.runAsAdmin("/usr/sbin/purge; " + install)
+            let after = MemoryStats.reclaimableBytes()
+            DispatchQueue.main.async {
+                self.configuring = false
+                switch outcome {
+                case .success: self.finish(.success(freed: MemoryStats.freed(before: before, after: after)))
+                case .cancelled: self.finish(.cancelled)
+                default: self.finish(.failed); self.setupFailed = true
+                }
+                self.refreshPasswordless()
+            }
         }
     }
 
+    nonisolated static func installCommand() -> String? {
+        let user = NSUserName()
+        guard user.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil else { return nil }
+        return "umask 077; f=$(/usr/bin/mktemp /tmp/isystemmonitor.XXXXXX) || exit 1; /usr/bin/printf '%s ALL=(root) NOPASSWD: /usr/sbin/purge\\n' '\(user)' > \"$f\"; if /usr/sbin/visudo -cf \"$f\" >/dev/null; then /bin/chmod 440 \"$f\"; /usr/sbin/chown root:wheel \"$f\"; /bin/mv \"$f\" \(ruleFile); else /bin/rm -f \"$f\"; exit 1; fi"
+    }
+
+    /// Installs or removes the sudoers rule. macOS asks for the password once for this change.
+    func setPasswordless(_ enabled: Bool) {
+        guard !configuring, enabled != passwordless else { return }
+        guard let install = Self.installCommand() else { setupFailed = true; return }
+        configuring = true; setupFailed = false
+        let command = enabled
+            ? install
+            : "/bin/rm -f \(Self.ruleFile)"
+        DispatchQueue.global(qos: .userInitiated).async {
+            let outcome = Self.runAsAdmin(command)
+            DispatchQueue.main.async {
+                self.configuring = false
+                if outcome == .failed { self.setupFailed = true }
+                self.refreshPasswordless()
+            }
+        }
+    }
     func refreshPasswordless() {
         DispatchQueue.global(qos: .utility).async {
             // -l only checks the permission; it does not run purge.
@@ -85,9 +115,13 @@ import Darwin
         return process.terminationStatus == 0
     }
 
-    nonisolated private static func runAsAdmin(_ shell: String) -> Phase {
+    nonisolated static func appleScript(_ shell: String, admin: Bool) -> String {
         let escaped = shell.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-        guard let script = NSAppleScript(source: "do shell script \"\(escaped)\" with administrator privileges") else { return .failed }
+        return "do shell script \"\(escaped)\"" + (admin ? " with administrator privileges" : "")
+    }
+
+    nonisolated private static func runAsAdmin(_ shell: String) -> Phase {
+        guard let script = NSAppleScript(source: appleScript(shell, admin: true)) else { return .failed }
         var error: NSDictionary?
         _ = script.executeAndReturnError(&error)
         guard let error else { return .success(freed: 0) }

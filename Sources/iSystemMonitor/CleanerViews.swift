@@ -146,8 +146,17 @@ struct CleanStatus: View {
     var body: some View {
         Group {
             switch cleaner.phase {
+            case .idle where !cleaner.passwordless:
+                VStack(alignment: .leading, spacing: 4) {
+                    Button { cleaner.cleanAndRemember() } label: {
+                        Label(p.t("Limpar e deixar de pedir a password", "Clean and stop asking for the password"), systemImage: "key.fill")
+                    }.buttonStyle(.link).disabled(cleaner.configuring)
+                    if cleaner.setupFailed {
+                        Text(p.t("Não foi possível guardar a autorização. Tenta novamente.", "Could not save the authorization. Please try again.")).foregroundStyle(.orange)
+                    }
+                }
             case .idle:
-                Text(p.t("Atalho global: ", "Global shortcut: ") + GlobalHotKey.label).foregroundStyle(.secondary)
+                Label(p.t("Sem password · atalho ", "No password · shortcut ") + GlobalHotKey.label, systemImage: "checkmark.shield.fill").foregroundStyle(.secondary)
             case .cleaning:
                 Text(cleaner.passwordless ? p.t("A limpar a cache…", "Clearing the cache…") : p.t("À espera da autorização do macOS…", "Waiting for macOS authorization…")).foregroundStyle(.secondary)
             case .success(let freed):
