@@ -53,6 +53,10 @@
 - macOS 14 or later
 - Xcode 15 or later, with command line tools selected
 
+### Mac App Store
+
+A sandboxed build is available on the Mac App Store as **iVidiSystemMonitor** (submitted for review in December 2026). In that build memory cleanup works without a password: the app briefly reserves memory so macOS releases cache and compresses idle memory. Deep clean lists the apps using the most memory and brings the one you pick to the front, so you can quit it. The large file finder searches a folder you choose. The App Store project lives in `AppStore/` (`xcodegen --spec AppStore/project.yml`).
+
 ### Installation
 
 ```bash
