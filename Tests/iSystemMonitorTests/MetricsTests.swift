@@ -1,0 +1,35 @@
+import XCTest
+@testable import iSystemMonitor
+
+final class MetricsTests: XCTestCase {
+    func testCPUDeltasExcludeIdle() {
+        XCTAssertEqual(CPUDelta.usage(previous: [10, 10, 10, 10], current: [20, 20, 80, 20]), [0.3])
+    }
+    func testFirstSampleAndCoreChangesHaveNoFakeReading() {
+        XCTAssertEqual(CPUDelta.usage(previous: [], current: [1, 2, 3, 4]), [])
+        XCTAssertEqual(CPUDelta.usage(previous: [1, 2], current: [2, 3]), [])
+        XCTAssertEqual(CPUDelta.usage(previous: [1, 2, 3, 4], current: [1, 2, 3, 4]), [0])
+    }
+    func testCounterWrap() {
+        let values = CPUDelta.usage(previous: [UInt32.max, 0, 0, 0], current: [0, 0, 1, 0])
+        XCTAssertEqual(values, [0.5])
+    }
+    func testNetworkUsesElapsedTimeAndRejectsCounterReset() {
+        XCTAssertEqual(CPUDelta.rate(previous: 100, current: 500, elapsed: 2), 200)
+        XCTAssertEqual(CPUDelta.rate(previous: 500, current: 100, elapsed: 2), 0)
+        XCTAssertEqual(CPUDelta.rate(previous: 100, current: 500, elapsed: 0), 0)
+    }
+    func testLiveMetricsStayWithinPhysicalBounds() {
+        let reader = MetricsReader()
+        _ = reader.read()
+        Thread.sleep(forTimeInterval: 0.1)
+        let sample = reader.read()
+        XCTAssertTrue(sample.cpuAvailable)
+        XCTAssertTrue(sample.memoryAvailable)
+        XCTAssertGreaterThan(sample.memoryTotal, 0)
+        XCTAssertTrue((0...1).contains(sample.cpu))
+        XCTAssertTrue((0...1).contains(sample.memoryFraction))
+        XCTAssertGreaterThanOrEqual(sample.download, 0)
+        XCTAssertTrue(sample.cores.allSatisfy { (0...1).contains($0) })
+    }
+}

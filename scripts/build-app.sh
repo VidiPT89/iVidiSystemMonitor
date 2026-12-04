@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+swift build -c release
+BIN=$(swift build -c release --show-bin-path)
+APP="$PWD/build/iSystemMonitor.app"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$BIN/iSystemMonitor" "$APP/Contents/MacOS/iSystemMonitor"
+cp Resources/Info.plist "$APP/Contents/Info.plist"
+if [ -f Resources/AppIcon.icns ]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/"; fi
+codesign --force --deep --sign - "$APP"
+printf '%s\n' "Built: $APP"
