@@ -40,7 +40,7 @@ struct MenuPanel: View {
     @Environment(\.openWindow) var openWindow
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack { Image(systemName: "waveform.path.ecg").foregroundStyle(.mint); Text("iSystemMonitor").font(.headline); Spacer(); Circle().fill(m.paused ? .orange : .green).frame(width: 7, height: 7) }
+            HStack { BrandMark(size: 32); Text("iSystemMonitor").font(.headline); Spacer(); Circle().fill(m.paused ? .orange : .green).frame(width: 7, height: 7) }
             ForEach([Section.processor, .memory, .storage, .network, .battery]) { section in
                 Button {
                     m.selected = section; openWindow(id: "dashboard"); NSApp.activate(ignoringOtherApps: true)

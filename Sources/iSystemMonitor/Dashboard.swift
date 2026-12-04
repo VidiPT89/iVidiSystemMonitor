@@ -42,7 +42,7 @@ struct Dashboard: View {
     var sidebar: some View {
         VStack(alignment: .leading, spacing: 26) {
             HStack(spacing: 10) {
-                Image(systemName: "waveform.path.ecg").font(.system(size: 24, weight: .semibold)).foregroundStyle(mint)
+                BrandMark(size: 48)
                 VStack(alignment: .leading, spacing: 3) { Text("iSystem").font(.system(size: 20, weight: .bold)); Text("MONITOR").font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(3).foregroundStyle(.secondary) }
             }.padding(.top, 28).padding(.bottom, 15)
             Text(p.t("O TEU MAC", "YOUR MAC")).font(.system(size: 10, weight: .semibold)).tracking(2).foregroundStyle(.secondary)
@@ -233,7 +233,7 @@ struct Dashboard: View {
                 Picker(p.t("Atualizar a cada", "Refresh every"), selection: $p.interval) { Text("1 s").tag(1.0); Text("2 s").tag(2.0); Text("5 s").tag(5.0) }
             }
             card {
-                HStack { icon("waveform.path.ecg", mint); VStack(alignment: .leading, spacing: 5) { Text("iSystemMonitor").font(.headline); Text("1.0.0").font(.caption).foregroundStyle(.secondary) } }
+                HStack { BrandMark(size: 60); VStack(alignment: .leading, spacing: 5) { Text("iSystemMonitor").font(.headline); Text("1.0.0").font(.caption).foregroundStyle(.secondary) } }
                 Text("Developed by David Arsénio Martins").font(.system(size: 13, weight: .medium))
                 HStack(spacing: 20) { Link("ividi.dev ↗", destination: URL(string: "https://ividi.dev/")!); Link("GitHub ↗", destination: URL(string: "https://github.com/VidiPT89/")!) }.font(.caption)
                 Text(p.t("Os dados ficam no teu Mac. Sem contas, sem recolha de dados.", "Your data stays on your Mac. No accounts, no data collection.")).font(.caption).foregroundStyle(.secondary)
@@ -242,5 +242,17 @@ struct Dashboard: View {
     }
     var footer: some View {
         HStack { Image(systemName: "lock.shield"); Text(p.t("Só no teu Mac", "Only on your Mac")); Spacer(); Text(p.t("Histórico de 5 min · ", "5 min history · ") + "\(Int(p.interval)) s") }.font(.system(size: 10)).foregroundStyle(.tertiary)
+    }
+}
+
+struct BrandMark: View {
+    var size: CGFloat
+    private static let image: NSImage = Bundle.module.url(forResource: "BrandIcon", withExtension: "png")
+        .flatMap(NSImage.init(contentsOf:)) ?? NSApplication.shared.applicationIconImage
+    var body: some View {
+        Image(nsImage: Self.image)
+            .resizable().interpolation(.high).scaledToFit()
+            .frame(width: size, height: size)
+            .accessibilityLabel("iSystemMonitor")
     }
 }

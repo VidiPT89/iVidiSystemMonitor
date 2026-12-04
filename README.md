@@ -6,7 +6,7 @@
 [![Request Feature](https://img.shields.io/badge/Request-Feature-blue)](https://github.com/VidiPT89/iSystemMonitor/issues)
 [![macOS](https://img.shields.io/badge/macOS-14%2B-black)](https://github.com/VidiPT89/iSystemMonitor)
 
-<p align="center"><img src="Resources/AppIcon.png" width="144" alt="iSystemMonitor icon"></p>
+<p align="center"><img src="Resources/AppIcon.png" width="144" alt="iSystemMonitor CPU, memory, disk and network logo"></p>
 
 ## ✨ Features
 

@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [.executable(name: "iSystemMonitor", targets: ["iSystemMonitor"])],
     targets: [
-        .executableTarget(name: "iSystemMonitor", linkerSettings: [.linkedFramework("IOKit")]),
+        .executableTarget(name: "iSystemMonitor", resources: [.copy("Resources/BrandIcon.png")], linkerSettings: [.linkedFramework("IOKit")]),
         .testTarget(name: "iSystemMonitorTests", dependencies: ["iSystemMonitor"])
     ]
 )
