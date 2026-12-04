@@ -1,5 +1,5 @@
 import XCTest
-@testable import iSystemMonitor
+@testable import iVidiSystemMonitor
 
 final class FeatureTests: XCTestCase {
     func testCSVQuotesAndBlocksFormulas() {

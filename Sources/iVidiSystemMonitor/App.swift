@@ -35,7 +35,7 @@ struct SystemMonitorApp: App {
     @ObservedObject private var monitor = Monitor.shared
     @ObservedObject private var cleaner = MemoryCleaner.shared
     var body: some Scene {
-        Window("iSystemMonitor", id: "dashboard") {
+        Window("iVidiSystemMonitor", id: "dashboard") {
             Dashboard().environmentObject(preferences).environmentObject(monitor)
                 .preferredColorScheme(preferences.scheme)
                 .environment(\.locale, preferences.locale)
@@ -98,7 +98,7 @@ struct MenuPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
-                BrandMark(size: 32); Text("iSystemMonitor").font(.headline); Spacer()
+                BrandMark(size: 32); Text("iVidiSystemMonitor").font(.headline); Spacer()
                 ZStack {
                     Circle().fill(m.paused ? .orange : .green).frame(width: 7, height: 7)
                     Circle().stroke(m.paused ? .orange : .green, lineWidth: 1.5).frame(width: 7, height: 7)

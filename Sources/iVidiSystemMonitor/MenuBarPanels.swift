@@ -73,7 +73,7 @@ enum MenuBarIcon {
         renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
         let image = renderer.nsImage ?? NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage()
         image.isTemplate = true
-        image.accessibilityDescription = value.isEmpty ? "iSystemMonitor" : value
+        image.accessibilityDescription = value.isEmpty ? "iVidiSystemMonitor" : value
         return image
     }
 }

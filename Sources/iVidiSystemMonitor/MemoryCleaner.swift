@@ -99,7 +99,7 @@ private let log = Logger(subsystem: "dev.ividi.iSystemMonitor", category: "clean
     nonisolated static func installCommand() -> String? {
         let user = NSUserName()
         guard user.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil else { return nil }
-        return "umask 077; f=$(/usr/bin/mktemp /tmp/isystemmonitor.XXXXXX) || exit 1; /usr/bin/printf '%s ALL=(root) NOPASSWD: /usr/sbin/purge\\n' '\(user)' > \"$f\"; if /usr/sbin/visudo -cf \"$f\" >/dev/null; then /bin/chmod 440 \"$f\"; /usr/sbin/chown root:wheel \"$f\"; /bin/mv \"$f\" \(ruleFile); else /bin/rm -f \"$f\"; exit 1; fi"
+        return "umask 077; f=$(/usr/bin/mktemp /tmp/ividisystemmonitor.XXXXXX) || exit 1; /usr/bin/printf '%s ALL=(root) NOPASSWD: /usr/sbin/purge\\n' '\(user)' > \"$f\"; if /usr/sbin/visudo -cf \"$f\" >/dev/null; then /bin/chmod 440 \"$f\"; /usr/sbin/chown root:wheel \"$f\"; /bin/mv \"$f\" \(ruleFile); else /bin/rm -f \"$f\"; exit 1; fi"
     }
 
     /// Installs or removes the sudoers rule. macOS asks for the password once for this change.

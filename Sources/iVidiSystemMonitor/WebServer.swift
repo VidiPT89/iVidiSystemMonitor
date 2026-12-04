@@ -140,14 +140,14 @@ struct WebMetrics: Codable {
 enum WebPage {
     static let html = """
     <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>iSystemMonitor</title><style>
+    <title>iVidiSystemMonitor</title><style>
     body{font:15px -apple-system,system-ui,sans-serif;background:#111418;color:#e8ecef;margin:0;padding:32px}
     h1{font-size:22px;margin:0 0 4px}p{color:#8b949e;margin:0 0 24px}
     .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
     .card{background:#1b1f24;border-radius:16px;padding:18px}.label{font-size:11px;letter-spacing:.12em;color:#8b949e}
     .value{font-size:30px;font-weight:600;margin-top:8px}.bar{height:6px;border-radius:3px;background:#2a3038;margin-top:12px;overflow:hidden}
     .bar i{display:block;height:100%;background:#2ec29e;transition:width .6s}input{background:#1b1f24;color:inherit;border:1px solid #333;border-radius:8px;padding:8px;width:320px}
-    </style></head><body><h1>iSystemMonitor</h1><p id="status">Enter the passkey shown in the app's Settings.</p>
+    </style></head><body><h1>iVidiSystemMonitor</h1><p id="status">Enter the passkey shown in the app's Settings.</p>
     <p><input id="key" type="password" placeholder="Passkey" autocomplete="off"></p><div class="grid" id="grid"></div>
     <script>
     const k=document.getElementById('key');k.value=sessionStorage.getItem('k')||'';k.onchange=()=>{sessionStorage.setItem('k',k.value);load()};

@@ -114,7 +114,7 @@ enum SystemInfo {
     static func publicIP() async -> String? {
         guard let url = URL(string: "https://api.ipify.org") else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 8)
-        request.setValue("iSystemMonitor", forHTTPHeaderField: "User-Agent")
+        request.setValue("iVidiSystemMonitor", forHTTPHeaderField: "User-Agent")
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)

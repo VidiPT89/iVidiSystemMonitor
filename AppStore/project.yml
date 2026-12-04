@@ -1,5 +1,5 @@
-# Mac App Store build of iSystemMonitor (sandboxed). Generate with: xcodegen --spec AppStore/project.yml
-name: iSystemMonitor
+# Mac App Store build of iVidiSystemMonitor (sandboxed). Generate with: xcodegen --spec AppStore/project.yml
+name: iVidiSystemMonitor
 options:
   bundleIdPrefix: dev.ividi
   deploymentTarget:
@@ -12,13 +12,13 @@ settings:
     MARKETING_VERSION: "1.1.0"
     CURRENT_PROJECT_VERSION: "2"
 targets:
-  iSystemMonitor:
+  iVidiSystemMonitor:
     type: application
     platform: macOS
     sources:
-      - path: ../Sources/iSystemMonitor
+      - path: ../Sources/iVidiSystemMonitor
         excludes: ["Resources"]
-      - path: ../Sources/iSystemMonitor/Resources/BrandIcon.png
+      - path: ../Sources/iVidiSystemMonitor/Resources/BrandIcon.png
         buildPhase: resources
       - path: Assets.xcassets
       - path: PrivacyInfo.xcprivacy
@@ -26,8 +26,8 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleName: iSystemMonitor
-        CFBundleDisplayName: iSystemMonitor
+        CFBundleName: iVidiSystemMonitor
+        CFBundleDisplayName: iVidiSystemMonitor
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSMinimumSystemVersion: "14.0"
@@ -37,7 +37,7 @@ targets:
         NSHumanReadableCopyright: Developed by David Arsénio Martins
         NSLocalNetworkUsageDescription: Only used when you turn on web access in Settings, so other devices on your network can view this Mac's statistics.
     entitlements:
-      path: iSystemMonitor.entitlements
+      path: iVidiSystemMonitor.entitlements
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
@@ -46,7 +46,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.ividi.iSystemMonitor
-        PRODUCT_NAME: iSystemMonitor
+        PRODUCT_NAME: iVidiSystemMonitor
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: S769436W24
         ENABLE_HARDENED_RUNTIME: YES

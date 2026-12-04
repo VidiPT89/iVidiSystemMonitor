@@ -320,7 +320,7 @@ struct Dashboard: View {
             WebAccessCard().reveal(3)
             ExportCard().reveal(3)
             card {
-                HStack { BrandMark(size: 60); VStack(alignment: .leading, spacing: 5) { Text("iSystemMonitor").font(.headline); Text(p.t("Versão ", "Version ") + AppPresence.version).font(.caption).foregroundStyle(.secondary) } }
+                HStack { BrandMark(size: 60); VStack(alignment: .leading, spacing: 5) { Text("iVidiSystemMonitor").font(.headline); Text(p.t("Versão ", "Version ") + AppPresence.version).font(.caption).foregroundStyle(.secondary) } }
                 Text("Developed by David Arsénio Martins").font(.system(size: 13, weight: .medium))
                 HStack(spacing: 20) { Link("ividi.dev ↗", destination: URL(string: "https://ividi.dev/")!); Link("GitHub ↗", destination: URL(string: "https://github.com/VidiPT89/")!) }.font(.caption)
                 Text(p.t("Os dados ficam no teu Mac. Sem contas, sem recolha de dados.", "Your data stays on your Mac. No accounts, no data collection.")).font(.caption).foregroundStyle(.secondary)
@@ -347,6 +347,6 @@ struct BrandMark: View {
         Image(nsImage: Self.image)
             .resizable().interpolation(.high).scaledToFit()
             .frame(width: size, height: size)
-            .accessibilityLabel("iSystemMonitor")
+            .accessibilityLabel("iVidiSystemMonitor")
     }
 }

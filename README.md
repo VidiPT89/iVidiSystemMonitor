@@ -1,12 +1,12 @@
-# 📊 iSystemMonitor
+# 📊 iVidiSystemMonitor
 
 > A closer look at your Mac. Live system insights, beautifully at hand.
 
-[![Report Bug](https://img.shields.io/badge/Report-Bug-red)](https://github.com/VidiPT89/iSystemMonitor/issues)
-[![Request Feature](https://img.shields.io/badge/Request-Feature-blue)](https://github.com/VidiPT89/iSystemMonitor/issues)
-[![macOS](https://img.shields.io/badge/macOS-14%2B-black)](https://github.com/VidiPT89/iSystemMonitor)
+[![Report Bug](https://img.shields.io/badge/Report-Bug-red)](https://github.com/VidiPT89/iVidiSystemMonitor/issues)
+[![Request Feature](https://img.shields.io/badge/Request-Feature-blue)](https://github.com/VidiPT89/iVidiSystemMonitor/issues)
+[![macOS](https://img.shields.io/badge/macOS-14%2B-black)](https://github.com/VidiPT89/iVidiSystemMonitor)
 
-<p align="center"><img src="Resources/AppIcon.png" width="144" alt="iSystemMonitor CPU, memory, disk and network logo"></p>
+<p align="center"><img src="Resources/AppIcon.png" width="144" alt="iVidiSystemMonitor CPU, memory, disk and network logo"></p>
 
 ## ✨ Features
 
@@ -60,12 +60,12 @@ A sandboxed build is available on the Mac App Store as **iVidiSystemMonitor** (s
 ### Installation
 
 ```bash
-git clone https://github.com/VidiPT89/iSystemMonitor.git
-cd iSystemMonitor
+git clone https://github.com/VidiPT89/iVidiSystemMonitor.git
+cd iVidiSystemMonitor
 scripts/install.sh
 ```
 
-`scripts/install.sh` builds the app, installs it in `/Applications` (replacing an older copy) and opens it. To build without installing, run `scripts/build-app.sh` and open `build/iSystemMonitor.app`. The app uses an ad hoc local signature; distribution outside your own Mac requires Developer ID signing and notarization, which this repository does not include.
+`scripts/install.sh` builds the app, installs it in `/Applications` (replacing an older copy) and opens it. To build without installing, run `scripts/build-app.sh` and open `build/iVidiSystemMonitor.app`. The app uses an ad hoc local signature; distribution outside your own Mac requires Developer ID signing and notarization, which this repository does not include.
 
 For development, open `Package.swift` in Xcode or use `swift run`.
 
@@ -124,7 +124,7 @@ Distributed under the MIT License. See [LICENSE](LICENSE) for details. The licen
 
 ## 🤝 Contributing
 
-Issues and feature requests are welcome on the [issues page](https://github.com/VidiPT89/iSystemMonitor/issues).
+Issues and feature requests are welcome on the [issues page](https://github.com/VidiPT89/iVidiSystemMonitor/issues).
 
 ---
 

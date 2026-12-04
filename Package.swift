@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "iSystemMonitor",
+    name: "iVidiSystemMonitor",
     platforms: [.macOS(.v14)],
-    products: [.executable(name: "iSystemMonitor", targets: ["iSystemMonitor"])],
+    products: [.executable(name: "iVidiSystemMonitor", targets: ["iVidiSystemMonitor"])],
     targets: [
-        .executableTarget(name: "iSystemMonitor", resources: [.copy("Resources/BrandIcon.png")], linkerSettings: [.linkedFramework("IOKit")]),
-        .testTarget(name: "iSystemMonitorTests", dependencies: ["iSystemMonitor"])
+        .executableTarget(name: "iVidiSystemMonitor", resources: [.copy("Resources/BrandIcon.png")], linkerSettings: [.linkedFramework("IOKit")]),
+        .testTarget(name: "iVidiSystemMonitorTests", dependencies: ["iVidiSystemMonitor"])
     ]
 )

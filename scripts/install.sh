@@ -1,14 +1,17 @@
 #!/bin/sh
-# Builds iSystemMonitor and installs it in /Applications, replacing an older copy.
+# Builds iVidiSystemMonitor and installs it in /Applications, replacing an older copy.
 set -eu
 cd "$(dirname "$0")/.."
 scripts/build-app.sh
-DEST="/Applications/iSystemMonitor.app"
-if pgrep -x iSystemMonitor >/dev/null; then
-    osascript -e 'tell application "iSystemMonitor" to quit' >/dev/null 2>&1 || pkill -x iSystemMonitor || true
-    sleep 1
-fi
-rm -rf "$DEST"
-cp -R build/iSystemMonitor.app "$DEST"
+DEST="/Applications/iVidiSystemMonitor.app"
+LEGACY="/Applications/iSystemMonitor.app"  # name used before the rename
+for name in iVidiSystemMonitor iSystemMonitor; do
+    if pgrep -x "$name" >/dev/null; then
+        osascript -e "tell application \"$name\" to quit" >/dev/null 2>&1 || pkill -x "$name" || true
+        sleep 1
+    fi
+done
+rm -rf "$DEST" "$LEGACY"
+cp -R build/iVidiSystemMonitor.app "$DEST"
 echo "Installed: $DEST"
 open "$DEST"

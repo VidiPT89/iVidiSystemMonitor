@@ -194,7 +194,7 @@ struct AppsSection: View {
                     CardTitle(text: p.t("Aplicações abertas", "Open apps"), symbol: "square.stack.3d.up")
                     Spacer()
                     Picker("", selection: $sortByMemory) { Text("CPU").tag(false); Text(p.t("Memória", "Memory")).tag(true) }.pickerStyle(.segmented).frame(width: 180)
-                    Button { CSVExporter.save(CSVExporter.apps(list), name: "iSystemMonitor-apps.csv") } label: { Image(systemName: "square.and.arrow.up") }.help(p.t("Exportar CSV", "Export CSV"))
+                    Button { CSVExporter.save(CSVExporter.apps(list), name: "iVidiSystemMonitor-apps.csv") } label: { Image(systemName: "square.and.arrow.up") }.help(p.t("Exportar CSV", "Export CSV"))
                 }
                 ForEach(list) { app in
                     Button { selected = app.id } label: {
@@ -349,7 +349,7 @@ struct AlertsSettingsCard: View {
                 .onChange(of: p.alertsEnabled) { _, on in if on { alerts.requestPermission() } }
             if p.alertsEnabled {
                 if alerts.authorized == false {
-                    Label(p.t("As notificações estão desativadas para o iSystemMonitor nas Definições do Sistema.", "Notifications are turned off for iSystemMonitor in System Settings."), systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+                    Label(p.t("As notificações estão desativadas para o iVidiSystemMonitor nas Definições do Sistema.", "Notifications are turned off for iVidiSystemMonitor in System Settings."), systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
                 }
                 slider(p.t("CPU acima de", "CPU above"), $p.alertCPU, 0.5...1)
                 slider(p.t("Memória acima de", "Memory above"), $p.alertMemory, 0.5...1)
@@ -413,8 +413,8 @@ struct ExportCard: View {
             CardTitle(text: p.t("Exportar dados", "Export data"), symbol: "square.and.arrow.up", color: violetAccent)
             Text(p.t("Exporta os últimos 5 minutos de CPU, memória, GPU e rede, ou a utilização atual por app.", "Exports the last 5 minutes of CPU, memory, GPU and network, or current usage per app.")).font(.caption).foregroundStyle(.secondary)
             HStack {
-                Button { CSVExporter.save(CSVExporter.history(m.history), name: "iSystemMonitor-history.csv") } label: { Label(p.t("Histórico (CSV)", "History (CSV)"), systemImage: "chart.xyaxis.line") }
-                Button { CSVExporter.save(CSVExporter.apps(m.apps), name: "iSystemMonitor-apps.csv") } label: { Label(p.t("Apps (CSV)", "Apps (CSV)"), systemImage: "square.stack.3d.up") }
+                Button { CSVExporter.save(CSVExporter.history(m.history), name: "iVidiSystemMonitor-history.csv") } label: { Label(p.t("Histórico (CSV)", "History (CSV)"), systemImage: "chart.xyaxis.line") }
+                Button { CSVExporter.save(CSVExporter.apps(m.apps), name: "iVidiSystemMonitor-apps.csv") } label: { Label(p.t("Apps (CSV)", "Apps (CSV)"), systemImage: "square.stack.3d.up") }
             }
         }
     }

@@ -1,5 +1,5 @@
 import XCTest
-@testable import iSystemMonitor
+@testable import iVidiSystemMonitor
 
 final class MetricsTests: XCTestCase {
     func testCPUDeltasExcludeIdle() {
@@ -39,7 +39,7 @@ final class MetricsTests: XCTestCase {
     }
     func testPasswordlessRuleScriptSurvivesAppleScriptQuoting() throws {
         // Same script the app runs as admin, pointed at a temp file and without chown, run unprivileged.
-        let target = FileManager.default.temporaryDirectory.appendingPathComponent("isystemmonitor-rule-\(UUID().uuidString)").path
+        let target = FileManager.default.temporaryDirectory.appendingPathComponent("ividisystemmonitor-rule-\(UUID().uuidString)").path
         let shell = try XCTUnwrap(MemoryCleaner.installCommand())
             .replacingOccurrences(of: "/usr/sbin/chown root:wheel \"$f\"; ", with: "")
             .replacingOccurrences(of: MemoryCleaner.ruleFile, with: target)

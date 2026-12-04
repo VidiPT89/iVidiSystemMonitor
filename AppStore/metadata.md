@@ -1,14 +1,14 @@
 # App Store metadata
 
-- **Name:** iSystemMonitor
+- **Name:** iVidiSystemMonitor
 - **Subtitle:** System stats and memory cleaner
 - **Bundle ID / SKU:** dev.ividi.iSystemMonitor / isystemmonitor-mac
 - **Category:** Utilities (secondary: Productivity)
 - **Price:** Free
 - **Copyright:** 2026 David Arsénio Martins
-- **Support URL:** https://github.com/VidiPT89/iSystemMonitor
+- **Support URL:** https://github.com/VidiPT89/iVidiSystemMonitor
 - **Marketing URL:** https://ividi.dev/
-- **Privacy policy URL:** https://github.com/VidiPT89/iSystemMonitor/blob/main/PRIVACY.md
+- **Privacy policy URL:** https://github.com/VidiPT89/iVidiSystemMonitor/blob/main/PRIVACY.md
 - **Age rating:** 4+ (no objectionable content)
 - **App Privacy:** Data Not Collected
 
@@ -16,7 +16,7 @@
 Every detail of your Mac, live in the menu bar. Free up memory in seconds, no password needed.
 
 ## Description
-iSystemMonitor puts your Mac's vital signs in the menu bar and gives you a beautiful dashboard for everything else.
+iVidiSystemMonitor puts your Mac's vital signs in the menu bar and gives you a beautiful dashboard for everything else.
 
 MENU BAR
 • Separate items for CPU, GPU, memory, disk, network and battery, each with its own detailed panel
@@ -48,7 +48,7 @@ MADE FOR MACOS
 • Open at login, optional menu-bar-only mode without a Dock icon
 • Light on resources: about 1–2% CPU with just the menu bar
 
-Everything stays on your Mac. iSystemMonitor collects no data.
+Everything stays on your Mac. iVidiSystemMonitor collects no data.
 
 Developed by David Arsénio Martins — ividi.dev
 
@@ -56,7 +56,7 @@ Developed by David Arsénio Martins — ividi.dev
 system monitor,cpu,memory,ram cleaner,menu bar,stats,gpu,battery,network,disk,activity,performance
 
 ## Review notes
-iSystemMonitor is a system monitor that lives in the menu bar. No account or sign-in is needed.
+iVidiSystemMonitor is a system monitor that lives in the menu bar. No account or sign-in is needed.
 Memory cleanup ("Quick clean" / "Deep clean") works inside the App Sandbox without any privileged command: the app briefly reserves memory so macOS releases cached files and compresses idle memory, then frees it immediately (capped at half the RAM, about 1–2 seconds). Deep clean then lists the apps using the most memory; "Show" brings an app to the front so the user can quit it.
 Web access is off by default. When turned on in Settings it serves a read-only dashboard on port 8089 bound to localhost; every API request requires the passkey shown in Settings. The local network option is opt-in (network.server entitlement).
 The public IP is fetched from api.ipify.org only when the user presses "Show" in the Network section.

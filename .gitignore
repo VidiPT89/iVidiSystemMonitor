@@ -4,5 +4,5 @@ build/
 .swiftpm/
 *.xcuserstate
 xcuserdata/
-AppStore/iSystemMonitor.xcodeproj/
+AppStore/iVidiSystemMonitor.xcodeproj/
 AppStore/build/
