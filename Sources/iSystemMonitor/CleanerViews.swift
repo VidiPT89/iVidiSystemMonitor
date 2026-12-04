@@ -171,7 +171,7 @@ struct CleanStatus: View {
     }
 }
 
-/// Starts the thorough cleanup. `onStart` lets the menu bar open the dashboard first.
+/// Starts the thorough cleanup. `onStart` lets the dashboard overview jump to the Memory section first.
 struct DeepCleanButton: View {
     @ObservedObject var cleaner = MemoryCleaner.shared
     @ObservedObject var deep = DeepCleaner.shared
