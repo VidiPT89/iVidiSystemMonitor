@@ -6,6 +6,7 @@ struct Dashboard: View {
     @EnvironmentObject var m: Monitor
     @Environment(\.motion) var motion
     @Namespace private var navSelection
+    @ObservedObject private var cleaner = MemoryCleaner.shared
     private let mint = Color(red: 0.18, green: 0.76, blue: 0.62)
     private let violet = Color(red: 0.60, green: 0.48, blue: 0.93)
     private let blue = Color(red: 0.26, green: 0.60, blue: 0.94)
@@ -199,7 +200,7 @@ struct Dashboard: View {
                     }
                     Spacer()
                 }
-                Text(p.t("O macOS pede autorização de administrador. Esta ação liberta cache de ficheiros, não a memória das aplicações abertas, e não garante um ganho de desempenho. O acesso a ficheiros pode ficar temporariamente mais lento.", "macOS asks for administrator authorization. This releases file cache, not memory used by running apps, and does not guarantee a performance improvement. File access may be temporarily slower.")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text((cleaner.passwordless ? "" : p.t("O macOS pede autorização de administrador (podes desligar isto nas Definições). ", "macOS asks for administrator authorization (you can turn this off in Settings). ")) + p.t("Esta ação liberta cache de ficheiros, não a memória das aplicações abertas, e não garante um ganho de desempenho. O acesso a ficheiros pode ficar temporariamente mais lento.", "This releases file cache, not memory used by running apps, and does not guarantee a performance improvement. File access may be temporarily slower.")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Label(p.t("Também na barra de menus, no Dock e com ", "Also in the menu bar, the Dock and with ") + GlobalHotKey.label, systemImage: "bolt.fill").font(.caption).foregroundStyle(.secondary)
                     Spacer()
@@ -257,7 +258,13 @@ struct Dashboard: View {
                 Text(p.t("Limpeza de memória", "Memory cleanup")).font(.headline)
                 Toggle(p.t("Pedir confirmação nos botões", "Ask for confirmation on buttons"), isOn: $p.confirmBeforeCleaning)
                 Toggle(p.t("Atalho global ", "Global shortcut ") + GlobalHotKey.label, isOn: $p.globalShortcut)
-                Text(p.t("O atalho funciona em qualquer app. A autorização de administrador do macOS é sempre pedida antes de limpar.", "The shortcut works from any app. macOS always asks for administrator authorization before cleaning.")).font(.caption).foregroundStyle(.secondary)
+                Divider()
+                HStack {
+                    Toggle(p.t("Limpar sem pedir password", "Clean without asking for a password"), isOn: Binding(get: { cleaner.passwordless }, set: { cleaner.setPasswordless($0) }))
+                        .disabled(cleaner.configuring)
+                    if cleaner.configuring { ProgressView().controlSize(.small) }
+                }
+                Text(p.t("Pede a password uma única vez para criar uma regra do sistema que permite à tua conta executar apenas o comando /usr/sbin/purge sem password. Desligar remove a regra (também pede a password).", "Asks for your password once to add a system rule that lets your account run only the /usr/sbin/purge command without a password. Turning it off removes the rule (also asks for the password).")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }.reveal(1)
             card {
                 Text(p.t("Barra de menus e atualização", "Menu bar and refresh")).font(.headline)

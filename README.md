@@ -16,6 +16,7 @@
 - ✅ Physical RAM, wired memory, compressed memory and swap usage
 - ✅ Manual memory cache cleanup with macOS administrator authorization and a live result of the memory freed
 - ✅ Quick cleanup from the menu bar, the Dock menu, `⇧⌘K` or the global shortcut `⌃⌥⌘K`
+- ✅ Optional password-free cleanup: one authorization adds a sudoers rule limited to `/usr/sbin/purge`, removable in Settings
 - ✅ Mounted volumes with used and available storage
 - ✅ Download and upload rates across active physical network interfaces
 - ✅ Battery charge, power source, thermal state and system uptime

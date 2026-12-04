@@ -149,7 +149,7 @@ struct CleanStatus: View {
             case .idle:
                 Text(p.t("Atalho global: ", "Global shortcut: ") + GlobalHotKey.label).foregroundStyle(.secondary)
             case .cleaning:
-                Text(p.t("À espera da autorização do macOS…", "Waiting for macOS authorization…")).foregroundStyle(.secondary)
+                Text(cleaner.passwordless ? p.t("A limpar a cache…", "Clearing the cache…") : p.t("À espera da autorização do macOS…", "Waiting for macOS authorization…")).foregroundStyle(.secondary)
             case .success(let freed):
                 Text(freed > 0 ? p.t("Libertados \(Display.bytes(freed)) de cache.", "Freed \(Display.bytes(freed)) of cache.") : p.t("Cache limpa. O macOS já tinha pouca cache para libertar.", "Cache cleared. macOS had little cache to release.")).foregroundStyle(violetAccent)
             case .cancelled:
