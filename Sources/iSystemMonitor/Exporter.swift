@@ -53,16 +53,35 @@ struct LargeFile: Identifiable, Hashable {
     @Published private(set) var finished = false
     private var task: Task<Void, Never>?
 
-    func scan(minimum: Double) {
+    /// Folder the user granted in the sandbox; kept open while its results are listed so Trash works.
+    private var grantedFolder: URL?
+
+    /// In the App Store build the user picks the folder, because the sandbox hides the home folder.
+    func chooseAndScan(minimum: Double, prompt: String) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory().components(separatedBy: "/Library/Containers/").first ?? NSHomeDirectory())
+        panel.prompt = prompt
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        grantedFolder?.stopAccessingSecurityScopedResource()
+        grantedFolder = url.startAccessingSecurityScopedResource() ? url : nil
+        scan(minimum: minimum, root: url)
+    }
+
+    func scan(minimum: Double, root: URL? = nil) {
         guard !scanning else { return }
         scanning = true; finished = false; scanned = 0; files = []
-        let home = FileManager.default.homeDirectoryForCurrentUser
+        let home = root ?? FileManager.default.homeDirectoryForCurrentUser
+        let pickedRoot = root != nil
         task = Task.detached(priority: .utility) {
             let keys: [URLResourceKey] = [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileSizeKey, .contentModificationDateKey]
             var found: [LargeFile] = []
             var count = 0
             let roots = ((try? FileManager.default.contentsOfDirectory(at: home, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [])
-                .filter { $0.lastPathComponent != "Library" }
+                .filter { pickedRoot || $0.lastPathComponent != "Library" }
             for root in roots {
                 if Task.isCancelled { break }
                 let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles, .skipsPackageDescendants])

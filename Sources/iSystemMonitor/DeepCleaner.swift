@@ -44,7 +44,7 @@ struct AppMemory: Identifiable, Hashable {
 
             set(.flush, .running)
             // Writing dirty pages to disk first lets purge release more of the cache.
-            let flushed = await Self.background { MemoryCleaner.run("/bin/sync", []) }
+            let flushed = await Self.background { Darwin.sync(); return true }
             await pace()
             set(.flush, flushed ? .done : .failed)
 
@@ -78,6 +78,18 @@ struct AppMemory: Identifiable, Hashable {
             apps = Array(found.prefix(8))
             selection = []
             quitting = false
+        }
+    }
+
+    /// Brings an app to the front so the user can quit it (used in the App Sandbox).
+    func show(_ app: AppMemory) {
+        NSRunningApplication(processIdentifier: app.id)?.activate()
+    }
+
+    func refreshApps() {
+        Task {
+            let found = await Self.background { Self.appFootprints() }
+            apps = Array(found.prefix(8))
         }
     }
 
@@ -117,24 +129,9 @@ struct AppMemory: Identifiable, Hashable {
         bundles.filter { path.hasPrefix($0.1) }.max { $0.1.count < $1.1.count }?.0
     }
 
-    nonisolated private static func allPIDs() -> [pid_t] {
-        let estimate = proc_listallpids(nil, 0)
-        guard estimate > 0 else { return [] }
-        var pids = [pid_t](repeating: 0, count: Int(estimate) * 2)
-        let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
-        return Array(pids.prefix(Int(max(0, count))))
-    }
+    nonisolated private static func allPIDs() -> [pid_t] { ProcessSampler.allPIDs() }
 
-    nonisolated private static func executablePath(_ pid: pid_t) -> String? {
-        var buffer = [CChar](repeating: 0, count: 4096)
-        return proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 ? String(cString: buffer) : nil
-    }
+    nonisolated private static func executablePath(_ pid: pid_t) -> String? { ProcessSampler.executablePath(pid) }
 
-    nonisolated private static func footprint(_ pid: pid_t) -> Double {
-        var info = rusage_info_v2()
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V2, $0) }
-        }
-        return result == 0 ? Double(info.ri_phys_footprint) : 0
-    }
+    nonisolated private static func footprint(_ pid: pid_t) -> Double { ProcessSampler.usage(pid)?.memory ?? 0 }
 }

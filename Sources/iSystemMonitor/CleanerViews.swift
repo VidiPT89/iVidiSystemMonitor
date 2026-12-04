@@ -162,7 +162,7 @@ struct CleanStatus: View {
             case .cancelled:
                 Text(p.t("Limpeza cancelada.", "Cleanup cancelled.")).foregroundStyle(.secondary)
             case .failed:
-                Text(p.t("Não foi possível limpar a cache. Confirma a autorização de administrador.", "Could not clear the cache. Check administrator authorization.")).foregroundStyle(.orange)
+                Text(AppEnvironment.sandboxed ? p.t("Não foi possível limpar a cache. Tenta novamente.", "Could not clear the cache. Please try again.") : p.t("Não foi possível limpar a cache. Confirma a autorização de administrador.", "Could not clear the cache. Check administrator authorization.")).foregroundStyle(.orange)
             }
         }
         .font(.caption)
@@ -221,9 +221,22 @@ struct DeepCleanView: View {
             if !deep.running && !deep.apps.isEmpty {
                 Divider()
                 Text(p.t("Apps que mais ocupam memória", "Apps using the most memory")).font(.subheadline.weight(.semibold))
-                Text(p.t("Fechar apps é a única forma de libertar a RAM que elas usam. Escolhe as que não precisas; cada app pode pedir para guardares o trabalho.", "Quitting apps is the only way to free the RAM they use. Pick the ones you don't need; each app may ask you to save your work.")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(AppEnvironment.sandboxed
+                     ? p.t("Fechar apps é a única forma de libertar a RAM que elas usam. Carrega em Mostrar e fecha com ⌘Q as que não precisas.", "Quitting apps is the only way to free the RAM they use. Press Show and quit the ones you don't need with ⌘Q.")
+                     : p.t("Fechar apps é a única forma de libertar a RAM que elas usam. Escolhe as que não precisas; cada app pode pedir para guardares o trabalho.", "Quitting apps is the only way to free the RAM they use. Pick the ones you don't need; each app may ask you to save your work.")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 let largest = deep.apps.first?.bytes ?? 1
                 ForEach(Array(deep.apps.enumerated()), id: \.element.id) { index, app in
+                    if AppEnvironment.sandboxed {
+                        // The App Sandbox does not allow quitting other apps, so the user quits them.
+                        HStack(spacing: 10) {
+                            if let icon = NSRunningApplication(processIdentifier: app.id)?.icon { Image(nsImage: icon).resizable().frame(width: 20, height: 20) }
+                            Text(app.name).lineLimit(1)
+                            Spacer()
+                            Text(Display.bytes(app.bytes)).monospacedDigit().foregroundStyle(.secondary)
+                            Button(p.t("Mostrar", "Show")) { deep.show(app) }.controlSize(.small)
+                        }
+                        .reveal(index)
+                    } else {
                     Toggle(isOn: Binding(get: { deep.selection.contains(app.id) }, set: { on in if on { deep.selection.insert(app.id) } else { deep.selection.remove(app.id) } })) {
                         HStack(spacing: 10) {
                             if let icon = NSRunningApplication(processIdentifier: app.id)?.icon { Image(nsImage: icon).resizable().frame(width: 20, height: 20) }
@@ -235,7 +248,11 @@ struct DeepCleanView: View {
                     }
                     .toggleStyle(.checkbox)
                     .reveal(index)
+                    }
                 }
+                if AppEnvironment.sandboxed {
+                    Button(p.t("Atualizar lista", "Refresh list")) { deep.refreshApps() }.buttonStyle(.link).font(.caption)
+                } else {
                 HStack {
                     let total = deep.apps.filter { deep.selection.contains($0.id) }.reduce(0) { $0 + $1.bytes }
                     Button { deep.quitSelected() } label: {
@@ -244,6 +261,7 @@ struct DeepCleanView: View {
                     .buttonStyle(.borderedProminent).tint(violetAccent)
                     .disabled(deep.selection.isEmpty || deep.quitting)
                     Spacer()
+                }
                 }
             }
             if let freed = deep.appsFreed {

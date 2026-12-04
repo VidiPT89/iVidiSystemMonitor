@@ -101,3 +101,21 @@ final class FormattingTests: XCTestCase {
         XCTAssertEqual(Display.temperature(31.25), "31,3 °C")
     }
 }
+
+final class PressureCleanerTests: XCTestCase {
+    func testTargetIsCappedAtHalfTheRAM() {
+        let gb = 1_073_741_824.0
+        XCTAssertEqual(PressureCleaner.target(free: 2 * gb, cache: 4 * gb, physical: 24 * gb), 2 * gb + 3.6 * gb, accuracy: 1)
+        XCTAssertEqual(PressureCleaner.target(free: 10 * gb, cache: 10 * gb, physical: 16 * gb), 8 * gb, accuracy: 1)
+        XCTAssertEqual(PressureCleaner.target(free: 0, cache: 0, physical: 16 * gb), 0)
+    }
+    func testStopsWhenAppMemoryIsCompressed() {
+        XCTAssertFalse(PressureCleaner.shouldStop(compressedPages: 10_000, pageSize: 16384))
+        XCTAssertTrue(PressureCleaner.shouldStop(compressedPages: 40_000, pageSize: 16384))
+    }
+    func testStatsAreReadable() {
+        let s = PressureCleaner.stats()
+        XCTAssertNotNil(s)
+        XCTAssertGreaterThan(s?.free ?? 0, 0)
+    }
+}

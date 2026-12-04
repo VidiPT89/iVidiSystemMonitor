@@ -27,12 +27,15 @@ private let log = Logger(subsystem: "dev.ividi.iSystemMonitor", category: "clean
     @Published private(set) var setupFailed = false
     nonisolated static let ruleFile = "/etc/sudoers.d/isystemmonitor-purge"
 
-    private init() { refreshPasswordless() }
+    private init() {
+        // In the sandbox the cleanup never needs a password, so the app behaves as if the rule were set.
+        if AppEnvironment.sandboxed { passwordless = true } else { refreshPasswordless() }
+    }
 
     /// Set only when the user turns the password-free option off in Settings.
     private var optedOut: Bool { UserDefaults.standard.bool(forKey: "passwordlessOptOut") }
 
-    var shouldRemember: Bool { !passwordless && !optedOut }
+    var shouldRemember: Bool { !AppEnvironment.sandboxed && !passwordless && !optedOut }
 
     func clean() {
         guard !running, !DeepCleaner.shared.running else { return }
@@ -69,6 +72,7 @@ private let log = Logger(subsystem: "dev.ividi.iSystemMonitor", category: "clean
     /// Runs /usr/sbin/purge: silently through the sudoers rule when present, otherwise with one
     /// macOS admin prompt that can also install the rule so later runs are silent.
     nonisolated static func performPurge(quiet: Bool, remember: Bool) -> Phase {
+        if AppEnvironment.sandboxed { return PressureCleaner.run() ? .success(freed: 0) : .failed }
         if quiet, run("/usr/bin/sudo", ["-n", "/usr/sbin/purge"]) {
             log.info("purge ran without password")
             return .success(freed: 0)
@@ -100,7 +104,7 @@ private let log = Logger(subsystem: "dev.ividi.iSystemMonitor", category: "clean
 
     /// Installs or removes the sudoers rule. macOS asks for the password once for this change.
     func setPasswordless(_ enabled: Bool) {
-        guard !configuring, enabled != passwordless else { return }
+        guard !AppEnvironment.sandboxed, !configuring, enabled != passwordless else { return }
         guard let install = Self.installCommand() else { setupFailed = true; return }
         configuring = true; setupFailed = false
         UserDefaults.standard.set(!enabled, forKey: "passwordlessOptOut")
@@ -117,6 +121,7 @@ private let log = Logger(subsystem: "dev.ividi.iSystemMonitor", category: "clean
         }
     }
     func refreshPasswordless() {
+        guard !AppEnvironment.sandboxed else { return }
         DispatchQueue.global(qos: .utility).async {
             // -l only checks the permission; it does not run purge.
             let allowed = FileManager.default.fileExists(atPath: Self.ruleFile) && Self.run("/usr/bin/sudo", ["-n", "-l", "/usr/sbin/purge"])

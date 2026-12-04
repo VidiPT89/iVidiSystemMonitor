@@ -43,14 +43,10 @@ final class ProcessSampler: @unchecked Sendable {
         var memory: [pid_t: Double] = [:]
         for pid in Self.allPIDs() {
             guard let path = Self.executablePath(pid), let owner = DeepCleaner.owner(of: path, in: bundles) else { continue }
-            var info = rusage_info_v2()
-            let ok = withUnsafeMutablePointer(to: &info) {
-                $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V2, $0) }
-            } == 0
-            guard ok else { continue }
-            let time = info.ri_user_time + info.ri_system_time
+            guard let usage = Self.usage(pid) else { continue }
+            let time = usage.time
             current[pid] = time
-            memory[owner, default: 0] += Double(info.ri_phys_footprint)
+            memory[owner, default: 0] += usage.memory
             if wall > 0, let old = previous[pid], time >= old {
                 cpu[owner, default: 0] += Double(Self.toNanos(time - old, timebase)) / wall
             }
@@ -70,12 +66,35 @@ final class ProcessSampler: @unchecked Sendable {
             : ticks * timebase.numer / timebase.denom
     }
 
+    /// CPU time (Mach units) and memory for a process. The physical footprint matches Activity
+    /// Monitor; inside the App Sandbox proc_pid_rusage is blocked, so the task info's resident size is used.
+    static func usage(_ pid: pid_t) -> (time: UInt64, memory: Double)? {
+        var info = rusage_info_v2()
+        let ok = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V2, $0) }
+        } == 0
+        if ok { return (info.ri_user_time + info.ri_system_time, Double(info.ri_phys_footprint)) }
+        var task = proc_taskinfo()
+        let size = Int32(MemoryLayout<proc_taskinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &task, size) == size else { return nil }
+        return (task.pti_total_user + task.pti_total_system, Double(task.pti_resident_size))
+    }
+
+    /// Every process ID. proc_listallpids is blocked in the App Sandbox; sysctl KERN_PROC is not.
     static func allPIDs() -> [pid_t] {
         let estimate = proc_listallpids(nil, 0)
-        guard estimate > 0 else { return [] }
-        var pids = [pid_t](repeating: 0, count: Int(estimate) * 2)
-        let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
-        return Array(pids.prefix(Int(max(0, count))))
+        if estimate > 0 {
+            var pids = [pid_t](repeating: 0, count: Int(estimate) * 2)
+            let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+            if count > 0 { return Array(pids.prefix(Int(count))) }
+        }
+        var mib = [CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0]
+        var size = 0
+        guard sysctl(&mib, 4, nil, &size, nil, 0) == 0, size > 0 else { return [] }
+        size += size / 4
+        var procs = [kinfo_proc](repeating: kinfo_proc(), count: size / MemoryLayout<kinfo_proc>.stride)
+        guard sysctl(&mib, 4, &procs, &size, nil, 0) == 0 else { return [] }
+        return procs.prefix(size / MemoryLayout<kinfo_proc>.stride).map { $0.kp_proc.p_pid }.filter { $0 > 0 }
     }
 
     static func executablePath(_ pid: pid_t) -> String? {

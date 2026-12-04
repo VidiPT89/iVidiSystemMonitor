@@ -250,10 +250,14 @@ struct LargeFilesCard: View {
                 if scanner.scanning {
                     Button(p.t("Parar", "Stop")) { scanner.cancel() }
                 } else {
-                    Button { scanner.scan(minimum: p.largeFileMinimum) } label: { Label(p.t("Procurar", "Scan"), systemImage: "magnifyingglass") }.buttonStyle(.borderedProminent).tint(.orange)
+                    Button {
+                        if AppEnvironment.sandboxed { scanner.chooseAndScan(minimum: p.largeFileMinimum, prompt: p.t("Procurar", "Scan")) } else { scanner.scan(minimum: p.largeFileMinimum) }
+                    } label: { Label(AppEnvironment.sandboxed ? p.t("Escolher pasta…", "Choose folder…") : p.t("Procurar", "Scan"), systemImage: "magnifyingglass") }.buttonStyle(.borderedProminent).tint(.orange)
                 }
             }
-            Text(p.t("Procura na tua pasta pessoal (sem a Biblioteca). Apagar move o ficheiro para o Lixo.", "Searches your home folder (Library excluded). Deleting moves the file to the Trash.")).font(.caption).foregroundStyle(.secondary)
+            Text(AppEnvironment.sandboxed
+                 ? p.t("Escolhe a pasta onde procurar (por exemplo, a tua pasta pessoal). Apagar move o ficheiro para o Lixo.", "Choose the folder to search (for example, your home folder). Deleting moves the file to the Trash.")
+                 : p.t("Procura na tua pasta pessoal (sem a Biblioteca). Apagar move o ficheiro para o Lixo.", "Searches your home folder (Library excluded). Deleting moves the file to the Trash.")).font(.caption).foregroundStyle(.secondary)
             if scanner.scanning {
                 HStack { ProgressView().controlSize(.small); Text(p.t("\(scanner.scanned) itens analisados…", "\(scanner.scanned) items scanned…")).font(.caption).foregroundStyle(.secondary).monospacedDigit() }
             } else if scanner.finished && scanner.files.isEmpty {

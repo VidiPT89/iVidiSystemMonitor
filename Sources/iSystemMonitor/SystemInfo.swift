@@ -89,6 +89,8 @@ enum SystemInfo {
             }
             freeifaddrs(list)
         }
+        // The routing socket is not available in the App Sandbox.
+        guard !AppEnvironment.sandboxed else { return result }
         let route = run("/sbin/route", ["-n", "get", "default"])
         result.gateway = RouteParser.value("gateway", in: route)
         result.routeInterface = RouteParser.value("interface", in: route)
