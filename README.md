@@ -14,13 +14,14 @@
 - ✅ Native dashboard with five-minute charts and dedicated resource views
 - ✅ Total and per-core CPU utilization
 - ✅ Physical RAM, wired memory, compressed memory and swap usage
-- ✅ Manual memory cache cleanup with macOS administrator authorization
+- ✅ Manual memory cache cleanup with macOS administrator authorization and a live result of the memory freed
+- ✅ Quick cleanup from the menu bar, the Dock menu, `⇧⌘K` or the global shortcut `⌃⌥⌘K`
 - ✅ Mounted volumes with used and available storage
 - ✅ Download and upload rates across active physical network interfaces
 - ✅ Battery charge, power source, thermal state and system uptime
 - ✅ Portuguese (Portugal) and English, switchable in Settings
 - ✅ Dark, light and system appearance
-- ✅ Animated navigation, numeric transitions and reduced motion support
+- ✅ Animated cleanup ring, sliding navigation, staggered cards, numeric transitions and reduced motion support
 - ✅ Configurable refresh interval and pause/resume controls
 - ✅ Entirely local, with no accounts, analytics or third-party dependencies
 

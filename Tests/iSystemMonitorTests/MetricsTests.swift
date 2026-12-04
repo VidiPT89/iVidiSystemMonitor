@@ -32,4 +32,9 @@ final class MetricsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(sample.download, 0)
         XCTAssertTrue(sample.cores.allSatisfy { (0...1).contains($0) })
     }
+    func testCleanupReportsOnlyGainedFreeMemory() {
+        XCTAssertEqual(MemoryStats.freed(before: 100, after: 400), 300)
+        XCTAssertEqual(MemoryStats.freed(before: 400, after: 100), 0)
+        XCTAssertGreaterThan(MemoryStats.reclaimableBytes(), 0)
+    }
 }

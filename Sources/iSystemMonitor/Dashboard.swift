@@ -4,9 +4,8 @@ import Charts
 struct Dashboard: View {
     @EnvironmentObject var p: Preferences
     @EnvironmentObject var m: Monitor
-    @Environment(\.accessibilityReduceMotion) var systemReduceMotion
-    @StateObject private var cleaner = MemoryCleaner()
-    @State private var confirmClean = false
+    @Environment(\.motion) var motion
+    @Namespace private var navSelection
     private let mint = Color(red: 0.18, green: 0.76, blue: 0.62)
     private let violet = Color(red: 0.60, green: 0.48, blue: 0.93)
     private let blue = Color(red: 0.26, green: 0.60, blue: 0.94)
@@ -16,28 +15,28 @@ struct Dashboard: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     header
-                    if m.selected == .settings { settings }
-                    else {
-                        if m.selected == .overview { overview }
-                        if m.selected == .processor { processor }
-                        if m.selected == .memory { memory }
-                        if m.selected == .storage { storage }
-                        if m.selected == .network { network }
-                        if m.selected == .battery { battery }
-                        footer
+                    Group {
+                        if m.selected == .settings { settings }
+                        else {
+                            VStack(alignment: .leading, spacing: 26) {
+                                if m.selected == .overview { overview }
+                                if m.selected == .processor { processor }
+                                if m.selected == .memory { memory }
+                                if m.selected == .storage { storage }
+                                if m.selected == .network { network }
+                                if m.selected == .battery { battery }
+                                footer
+                            }
+                        }
                     }
+                    .id(m.selected)
+                    .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
                 }.padding(32)
             }.background(Color(nsColor: .windowBackgroundColor))
         }
         .frame(minWidth: 940, minHeight: 680)
         .tint(mint)
-        .animation(p.reduceMotion || systemReduceMotion ? nil : .easeInOut(duration: 0.22), value: m.selected)
-        .confirmationDialog(p.t("Limpar a cache de memória?", "Clear memory cache?"), isPresented: $confirmClean, titleVisibility: .visible) {
-            Button(p.t("Limpar cache", "Clear cache")) { cleaner.clean() }
-            Button(p.t("Cancelar", "Cancel"), role: .cancel) {}
-        } message: {
-            Text(p.t("O macOS vai pedir autorização de administrador. Esta ação liberta cache de ficheiros, não a memória das aplicações abertas. O acesso a ficheiros pode ficar temporariamente mais lento.", "macOS will ask for administrator authorization. This releases file cache, not memory used by running apps. File access may be temporarily slower."))
-        }
+        .animation(motion ? .spring(response: 0.42, dampingFraction: 0.86) : nil, value: m.selected)
     }
     var sidebar: some View {
         VStack(alignment: .leading, spacing: 26) {
@@ -60,13 +59,19 @@ struct Dashboard: View {
     }
     func nav(_ item: Section) -> some View {
         Button { m.selected = item } label: {
-            HStack(spacing: 12) { Image(systemName: item.icon).frame(width: 18); Text(item.title(p)).lineLimit(1).minimumScaleFactor(0.8); Spacer(); if m.selected == item { Circle().fill(mint).frame(width: 5, height: 5) } }
+            HStack(spacing: 12) {
+                Image(systemName: item.icon).frame(width: 18).symbolEffect(.bounce, value: m.selected == item && motion)
+                Text(item.title(p)).lineLimit(1).minimumScaleFactor(0.8); Spacer()
+                if m.selected == item { Circle().fill(mint).frame(width: 5, height: 5).matchedGeometryEffect(id: "dot", in: navSelection) }
+            }
                 .font(.system(size: 13, weight: m.selected == item ? .semibold : .medium))
                 .padding(.horizontal, 12).padding(.vertical, 12)
                 .foregroundStyle(m.selected == item ? mint : .secondary)
-                .background(m.selected == item ? mint.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
+                .background {
+                    if m.selected == item { RoundedRectangle(cornerRadius: 10).fill(mint.opacity(0.12)).matchedGeometryEffect(id: "pill", in: navSelection) }
+                }
                 .contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(PressableStyle())
     }
     var header: some View {
         HStack(alignment: .top) {
@@ -79,8 +84,10 @@ struct Dashboard: View {
             if m.selected != .settings {
                 Button { m.paused.toggle() } label: {
                     Label(m.paused ? p.t("Em pausa", "Paused") : p.t("Em direto", "Live"), systemImage: m.paused ? "pause.circle.fill" : "dot.radiowaves.left.and.right")
+                        .symbolEffect(.variableColor.iterative, isActive: !m.paused && motion)
+                        .contentTransition(.symbolEffect(.replace))
                         .font(.system(size: 11, weight: .semibold)).padding(10).background(mint.opacity(0.1), in: Capsule())
-                }.buttonStyle(.plain).foregroundStyle(mint).help(p.t("Pausar ou retomar leituras", "Pause or resume readings"))
+                }.buttonStyle(PressableStyle()).foregroundStyle(mint).help(p.t("Pausar ou retomar leituras", "Pause or resume readings"))
             }
         }
     }
@@ -89,7 +96,8 @@ struct Dashboard: View {
             HStack(spacing: 18) {
                 metric(p.t("PROCESSADOR", "PROCESSOR"), value: m.snapshot.cpuAvailable ? Display.percent(m.snapshot.cpu) : "…", detail: "\(m.snapshot.cores.count) " + p.t("núcleos", "cores"), icon: "cpu", color: mint, series: \.cpu, section: .processor)
                 metric(p.t("MEMÓRIA", "MEMORY"), value: Display.bytes(m.snapshot.memoryUsed), detail: p.t("de ", "of ") + Display.bytes(m.snapshot.memoryTotal), icon: "memorychip", color: violet, series: \.memory, section: .memory)
-            }
+            }.reveal(0)
+            quickClean.reveal(1)
             HStack(spacing: 18) {
                 metric(p.t("REDE · DOWNLOAD", "NETWORK · DOWNLOAD"), value: Display.rate(m.snapshot.download), detail: "↑ " + Display.rate(m.snapshot.upload), icon: "network", color: blue, series: \.download, section: .network)
                 card {
@@ -101,11 +109,25 @@ struct Dashboard: View {
                         ProgressView(value: disk.fraction).tint(.orange).padding(.top, 25)
                     } else { Text(p.t("A ler volumes…", "Reading volumes…")) }
                 }
-            }
+            }.reveal(2)
             HStack(spacing: 18) {
                 mini("clock", p.t("TEMPO LIGADO", "UPTIME"), Display.duration(m.snapshot.uptime), mint)
                 mini("battery.100percent", p.t("ENERGIA", "POWER"), m.snapshot.battery.map(Display.percent) ?? p.t("Corrente", "AC power"), .orange)
                 mini("thermometer.medium", p.t("ESTADO TÉRMICO", "THERMAL STATE"), thermalTitle, blue)
+            }.reveal(3)
+        }
+    }
+    var quickClean: some View {
+        card {
+            HStack(spacing: 20) {
+                CleanerOrb(fraction: m.snapshot.memoryFraction, size: 74)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(p.t("ACESSO RÁPIDO", "QUICK ACTION")).font(.system(size: 10, weight: .semibold)).tracking(1.5).foregroundStyle(.secondary)
+                    Text(p.t("Limpar cache de memória", "Clean memory cache")).font(.headline)
+                    CleanStatus()
+                }
+                Spacer()
+                CleanButton()
             }
         }
     }
@@ -114,7 +136,7 @@ struct Dashboard: View {
             HStack { icon(symbol, color); Spacer(); arrow(section) }
             Text(title).font(.system(size: 10, weight: .semibold)).tracking(1.5).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline) {
-                Text(value).font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit().contentTransition(.numericText()).animation(p.reduceMotion || systemReduceMotion ? nil : .easeInOut(duration: 0.35), value: value)
+                Text(value).font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit().contentTransition(.numericText()).animation(motion ? .easeInOut(duration: 0.35) : nil, value: value)
                 Spacer()
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
@@ -122,15 +144,17 @@ struct Dashboard: View {
         }
     }
     func arrow(_ section: Section) -> some View {
-        Button { m.selected = section } label: { Image(systemName: "arrow.up.right").foregroundStyle(.secondary) }.buttonStyle(.plain).help(section.title(p))
+        Button { m.selected = section } label: { Image(systemName: "arrow.up.right").foregroundStyle(.secondary) }.buttonStyle(PressableStyle()).help(section.title(p))
     }
     func icon(_ name: String, _ color: Color) -> some View {
         Image(systemName: name).font(.system(size: 17)).foregroundStyle(color).frame(width: 38, height: 38).background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 11))
+            .symbolEffect(.bounce, options: .nonRepeating, value: motion ? m.selected : .overview)
     }
     func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 13, content: content).padding(22).frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 20))
             .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.06)))
+            .hoverLift()
     }
     func mini(_ symbol: String, _ title: String, _ value: String, _ color: Color) -> some View {
         card { Image(systemName: symbol).foregroundStyle(color); Text(title).font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.secondary); Text(value).font(.system(size: 16, weight: .semibold, design: .rounded)).monospacedDigit() }
@@ -140,63 +164,68 @@ struct Dashboard: View {
             AreaMark(x: .value("Time", sample.date), y: .value("Value", sample[keyPath: key])).foregroundStyle(LinearGradient(colors: [color.opacity(0.25), color.opacity(0.01)], startPoint: .top, endPoint: .bottom)).interpolationMethod(.linear)
             LineMark(x: .value("Time", sample.date), y: .value("Value", sample[keyPath: key])).foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 2)).interpolationMethod(.linear)
         }.chartXAxis(.hidden).chartYAxis(.hidden).chartYScale(domain: 0...(percent ? 1 : max(1024, (m.history.map { $0[keyPath: key] }.max() ?? 0) * 1.15)))
-            .frame(height: height).accessibilityLabel(p.t("Histórico dos últimos cinco minutos", "History over the last five minutes"))
+            .frame(height: height).animation(motion ? .easeInOut(duration: 0.5) : nil, value: m.history.count).accessibilityLabel(p.t("Histórico dos últimos cinco minutos", "History over the last five minutes"))
     }
     var processor: some View {
         VStack(spacing: 18) {
-            metric(p.t("UTILIZAÇÃO TOTAL", "TOTAL UTILIZATION"), value: Display.percent(m.snapshot.cpu), detail: m.reader.chip, icon: "cpu", color: mint, series: \.cpu, section: .processor)
+            metric(p.t("UTILIZAÇÃO TOTAL", "TOTAL UTILIZATION"), value: Display.percent(m.snapshot.cpu), detail: m.reader.chip, icon: "cpu", color: mint, series: \.cpu, section: .processor).reveal(0)
             card {
                 Text(p.t("Por núcleo", "Per core")).font(.headline)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))], spacing: 18) {
                     ForEach(Array(m.snapshot.cores.enumerated()), id: \.offset) { index, value in
-                        VStack(spacing: 9) { Text("\(index + 1)").foregroundStyle(.secondary); ProgressView(value: value).tint(mint); Text(Display.percent(value)).monospacedDigit() }.font(.caption).padding(10)
+                        VStack(spacing: 9) { Text("\(index + 1)").foregroundStyle(.secondary); ProgressView(value: value).tint(mint).animation(motion ? .easeInOut(duration: 0.4) : nil, value: value); Text(Display.percent(value)).monospacedDigit().contentTransition(.numericText()).animation(motion ? .easeInOut : nil, value: value) }.font(.caption).padding(10)
+                            .reveal(index)
                     }
                 }
-            }
+            }.reveal(1)
         }
     }
     var memory: some View {
         VStack(spacing: 18) {
-            metric(p.t("MEMÓRIA EM UTILIZAÇÃO", "MEMORY IN USE"), value: Display.bytes(m.snapshot.memoryUsed), detail: Display.bytes(m.snapshot.memoryTotal) + " RAM", icon: "memorychip", color: violet, series: \.memory, section: .memory)
+            metric(p.t("MEMÓRIA EM UTILIZAÇÃO", "MEMORY IN USE"), value: Display.bytes(m.snapshot.memoryUsed), detail: Display.bytes(m.snapshot.memoryTotal) + " RAM", icon: "memorychip", color: violet, series: \.memory, section: .memory).reveal(0)
             HStack(spacing: 18) {
                 mini("lock", p.t("RESERVADA", "WIRED"), Display.bytes(m.snapshot.memoryWired), violet)
                 mini("archivebox", p.t("COMPRIMIDA", "COMPRESSED"), Display.bytes(m.snapshot.memoryCompressed), violet)
                 mini("arrow.left.arrow.right", "SWAP", Display.bytes(m.snapshot.swapUsed), .orange)
-            }
+            }.reveal(1)
             card {
-                HStack {
-                    icon("sparkles", violet)
-                    VStack(alignment: .leading, spacing: 5) { Text(p.t("Dar espaço ao essencial", "Make room for what matters")).font(.headline); Text(p.t("Limpeza manual da cache de memória", "Manual memory cache cleanup")).foregroundStyle(.secondary).font(.caption) }
+                HStack(spacing: 24) {
+                    CleanerOrb(fraction: m.snapshot.memoryFraction, size: 120)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(p.t("Dar espaço ao essencial", "Make room for what matters")).font(.headline)
+                        Text(p.t("Limpeza manual da cache de memória", "Manual memory cache cleanup")).foregroundStyle(.secondary).font(.caption)
+                        CleanButton()
+                        CleanStatus()
+                    }
                     Spacer()
-                    if cleaner.running { ProgressView().controlSize(.small) }
-                    Button(p.t("Limpar memória", "Clean memory")) { confirmClean = true }.buttonStyle(.borderedProminent).tint(violet).disabled(cleaner.running)
                 }
-                Text(p.t("O macOS gere a RAM automaticamente. Limpar a cache não fecha aplicações nem garante um ganho de desempenho. Usa esta opção apenas quando precisares.", "macOS manages RAM automatically. Clearing cache does not close apps or guarantee a performance improvement. Use this option only when needed.")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if let outcome = cleaner.outcome {
-                    Text(outcome == .success ? p.t("Cache limpa. As leituras seguintes mostram o estado atual do sistema.", "Cache cleared. Subsequent readings show the current system state.") : outcome == .cancelled ? p.t("Limpeza cancelada.", "Cleanup cancelled.") : p.t("Não foi possível limpar a cache. Confirma a autorização de administrador.", "Could not clear the cache. Check administrator authorization.")).font(.caption).foregroundStyle(outcome == .failed ? .orange : violet)
+                Text(p.t("O macOS pede autorização de administrador. Esta ação liberta cache de ficheiros, não a memória das aplicações abertas, e não garante um ganho de desempenho. O acesso a ficheiros pode ficar temporariamente mais lento.", "macOS asks for administrator authorization. This releases file cache, not memory used by running apps, and does not guarantee a performance improvement. File access may be temporarily slower.")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Label(p.t("Também na barra de menus, no Dock e com ", "Also in the menu bar, the Dock and with ") + GlobalHotKey.label, systemImage: "bolt.fill").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(p.t("Abrir Monitor de Atividade", "Open Activity Monitor")) { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app")) }.buttonStyle(.link)
                 }
-                Button(p.t("Abrir Monitor de Atividade", "Open Activity Monitor")) { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app")) }.buttonStyle(.link)
-            }
+            }.reveal(2)
         }
     }
     var storage: some View {
         VStack(spacing: 18) {
             if m.snapshot.volumes.isEmpty { Text(p.t("Sem volumes disponíveis.", "No volumes available.")) }
-            ForEach(m.snapshot.volumes) { disk in
+            ForEach(Array(m.snapshot.volumes.enumerated()), id: \.element.id) { index, disk in
                 card {
                     HStack { icon("internaldrive", .orange); Text(disk.name).font(.headline); Spacer(); Text(Display.percent(disk.fraction)).font(.title2).monospacedDigit() }
                     ProgressView(value: disk.fraction).tint(.orange)
                     HStack { Text(Display.bytes(disk.used) + p.t(" utilizados", " used")); Spacer(); Text(Display.bytes(disk.free) + p.t(" disponíveis", " available")) }.font(.caption).foregroundStyle(.secondary)
                     Text(p.t("Capacidade: ", "Capacity: ") + Display.bytes(disk.total)).font(.caption).foregroundStyle(.secondary)
-                }
+                }.reveal(index)
             }
             Text(p.t("Volumes APFS podem partilhar espaço livre. As capacidades não devem ser somadas.", "APFS volumes may share free space. Their capacities should not be added together.")).font(.caption).foregroundStyle(.secondary)
         }
     }
     var network: some View {
         VStack(spacing: 18) {
-            card { Text("DOWNLOAD").font(.caption).foregroundStyle(.secondary); Text(Display.rate(m.snapshot.download)).font(.system(size: 38, weight: .semibold, design: .rounded)).monospacedDigit(); graph(\.download, color: blue, percent: false) }
-            card { Text("UPLOAD").font(.caption).foregroundStyle(.secondary); Text(Display.rate(m.snapshot.upload)).font(.system(size: 28, weight: .semibold, design: .rounded)).monospacedDigit(); graph(\.upload, color: violet, height: 90, percent: false) }
+            card { Text("DOWNLOAD").font(.caption).foregroundStyle(.secondary); Text(Display.rate(m.snapshot.download)).font(.system(size: 38, weight: .semibold, design: .rounded)).monospacedDigit(); graph(\.download, color: blue, percent: false) }.reveal(0)
+            card { Text("UPLOAD").font(.caption).foregroundStyle(.secondary); Text(Display.rate(m.snapshot.upload)).font(.system(size: 28, weight: .semibold, design: .rounded)).monospacedDigit(); graph(\.upload, color: violet, height: 90, percent: false) }.reveal(1)
             Text(p.t("Interfaces físicas: ", "Physical interfaces: ") + (m.snapshot.interfaces.isEmpty ? p.t("nenhuma ativa", "none active") : m.snapshot.interfaces.joined(separator: ", "))).font(.caption).foregroundStyle(.secondary)
             Text(p.t("Tráfego da rede local e da Internet. Não é um teste da velocidade contratada.", "Local network and Internet traffic. This is not a broadband speed test.")).font(.caption).foregroundStyle(.secondary)
         }
@@ -214,7 +243,7 @@ struct Dashboard: View {
             Divider()
             LabeledContent(p.t("Estado térmico", "Thermal state"), value: thermalTitle)
             LabeledContent(p.t("Tempo ligado", "Uptime"), value: Display.duration(m.snapshot.uptime))
-        }
+        }.reveal(0)
     }
     var settings: some View {
         VStack(spacing: 18) {
@@ -223,7 +252,13 @@ struct Dashboard: View {
                 Picker(p.t("Idioma", "Language"), selection: $p.language) { Text("Português (Portugal)").tag("pt-PT"); Text("English").tag("en") }.pickerStyle(.menu)
                 Picker(p.t("Aparência", "Appearance"), selection: $p.appearance) { Text(p.t("Sistema", "System")).tag("system"); Text(p.t("Claro", "Light")).tag("light"); Text(p.t("Escuro", "Dark")).tag("dark") }.pickerStyle(.segmented)
                 Toggle(p.t("Reduzir movimento", "Reduce motion"), isOn: $p.reduceMotion)
-            }
+            }.reveal(0)
+            card {
+                Text(p.t("Limpeza de memória", "Memory cleanup")).font(.headline)
+                Toggle(p.t("Pedir confirmação nos botões", "Ask for confirmation on buttons"), isOn: $p.confirmBeforeCleaning)
+                Toggle(p.t("Atalho global ", "Global shortcut ") + GlobalHotKey.label, isOn: $p.globalShortcut)
+                Text(p.t("O atalho funciona em qualquer app. A autorização de administrador do macOS é sempre pedida antes de limpar.", "The shortcut works from any app. macOS always asks for administrator authorization before cleaning.")).font(.caption).foregroundStyle(.secondary)
+            }.reveal(1)
             card {
                 Text(p.t("Barra de menus e atualização", "Menu bar and refresh")).font(.headline)
                 Toggle(p.t("Mostrar CPU", "Show CPU"), isOn: $p.showCPU)
@@ -231,13 +266,13 @@ struct Dashboard: View {
                 Toggle(p.t("Mostrar disco", "Show disk"), isOn: $p.showDisk)
                 Toggle(p.t("Mostrar download", "Show download"), isOn: $p.showNetwork)
                 Picker(p.t("Atualizar a cada", "Refresh every"), selection: $p.interval) { Text("1 s").tag(1.0); Text("2 s").tag(2.0); Text("5 s").tag(5.0) }
-            }
+            }.reveal(2)
             card {
                 HStack { BrandMark(size: 60); VStack(alignment: .leading, spacing: 5) { Text("iSystemMonitor").font(.headline); Text("1.0.0").font(.caption).foregroundStyle(.secondary) } }
                 Text("Developed by David Arsénio Martins").font(.system(size: 13, weight: .medium))
                 HStack(spacing: 20) { Link("ividi.dev ↗", destination: URL(string: "https://ividi.dev/")!); Link("GitHub ↗", destination: URL(string: "https://github.com/VidiPT89/")!) }.font(.caption)
                 Text(p.t("Os dados ficam no teu Mac. Sem contas, sem recolha de dados.", "Your data stays on your Mac. No accounts, no data collection.")).font(.caption).foregroundStyle(.secondary)
-            }
+            }.reveal(3)
         }.toggleStyle(.switch)
     }
     var footer: some View {

@@ -1,14 +1,37 @@
 import SwiftUI
 
+/// Dock menu entry and global shortcut for quick memory cleaning.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var preferences: Preferences?
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        GlobalHotKey.shared.action = { Task { @MainActor in MemoryCleaner.shared.clean() } }
+        GlobalHotKey.shared.setEnabled(UserDefaults.standard.object(forKey: "globalShortcut") as? Bool ?? true)
+    }
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let pt = preferences?.language == "pt-PT"
+        let menu = NSMenu()
+        let item = NSMenuItem(title: pt ? "Limpar cache de memória" : "Clean memory cache", action: #selector(cleanFromDock), keyEquivalent: "")
+        item.target = self
+        item.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+        item.isEnabled = !MainActor.assumeIsolated { MemoryCleaner.shared.running }
+        menu.addItem(item)
+        return menu
+    }
+    @objc func cleanFromDock() { Task { @MainActor in MemoryCleaner.shared.clean() } }
+}
+
 @main
 struct SystemMonitorApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var preferences = Preferences()
     @StateObject private var monitor = Monitor()
+    @ObservedObject private var cleaner = MemoryCleaner.shared
     var body: some Scene {
         Window("iSystemMonitor", id: "dashboard") {
             Dashboard().environmentObject(preferences).environmentObject(monitor)
                 .preferredColorScheme(preferences.scheme)
-                .task { monitor.start(preferences: preferences) }
+                .motionAware(preferences)
+                .task { delegate.preferences = preferences; monitor.start(preferences: preferences) }
         }
         .defaultSize(width: 1080, height: 820)
         .windowStyle(.hiddenTitleBar)
@@ -17,14 +40,20 @@ struct SystemMonitorApp: App {
                 Button(preferences.t("Definições…", "Settings…")) { monitor.selected = .settings }
                     .keyboardShortcut(",")
             }
+            CommandMenu(preferences.t("Memória", "Memory")) {
+                Button(preferences.t("Limpar cache de memória", "Clean memory cache")) { cleaner.clean() }
+                    .keyboardShortcut("k", modifiers: [.command, .shift])
+                    .disabled(cleaner.running)
+            }
         }
         MenuBarExtra {
             MenuPanel().environmentObject(preferences).environmentObject(monitor)
                 .preferredColorScheme(preferences.scheme)
-                .task { monitor.start(preferences: preferences) }
+                .motionAware(preferences)
+                .task { delegate.preferences = preferences; monitor.start(preferences: preferences) }
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: "waveform.path.ecg")
+                Image(systemName: cleaner.running ? "sparkles" : "waveform.path.ecg")
                 if preferences.showCPU { Text("C \(Display.percent(monitor.snapshot.cpu))") }
                 if preferences.showMemory { Text("M \(Display.percent(monitor.snapshot.memoryFraction))") }
                 if preferences.showDisk, let disk = monitor.snapshot.volumes.first { Text("D \(Display.percent(disk.fraction))") }
@@ -38,9 +67,30 @@ struct MenuPanel: View {
     @EnvironmentObject var p: Preferences
     @EnvironmentObject var m: Monitor
     @Environment(\.openWindow) var openWindow
+    @Environment(\.motion) var motion
+    @State private var pulse = false
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack { BrandMark(size: 32); Text("iSystemMonitor").font(.headline); Spacer(); Circle().fill(m.paused ? .orange : .green).frame(width: 7, height: 7) }
+            HStack {
+                BrandMark(size: 32); Text("iSystemMonitor").font(.headline); Spacer()
+                ZStack {
+                    Circle().fill(m.paused ? .orange : .green).frame(width: 7, height: 7)
+                    Circle().stroke(m.paused ? .orange : .green, lineWidth: 1.5).frame(width: 7, height: 7)
+                        .scaleEffect(pulse && !m.paused ? 2.6 : 1).opacity(pulse && !m.paused ? 0 : 0.8)
+                }
+                .onAppear { if motion { withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { pulse = true } } }
+            }
+            HStack(spacing: 16) {
+                CleanerOrb(fraction: m.snapshot.memoryFraction, size: 64)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(p.t("Memória", "Memory")).font(.subheadline.weight(.semibold))
+                    CleanButton(fullWidth: true)
+                    CleanStatus()
+                }
+            }
+            .padding(14)
+            .background(violetAccent.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(violetAccent.opacity(0.18)))
             ForEach([Section.processor, .memory, .storage, .network, .battery]) { section in
                 Button {
                     m.selected = section; openWindow(id: "dashboard"); NSApp.activate(ignoringOtherApps: true)
@@ -49,9 +99,10 @@ struct MenuPanel: View {
                         Image(systemName: section.icon).frame(width: 22).foregroundStyle(.secondary)
                         Text(section.title(p)); Spacer()
                         Text(value(section)).monospacedDigit().foregroundStyle(.primary)
+                            .contentTransition(.numericText()).animation(motion ? .easeInOut(duration: 0.35) : nil, value: value(section))
                         Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
                     }.contentShape(Rectangle())
-                }.buttonStyle(.plain)
+                }.buttonStyle(PressableStyle())
             }
             Divider()
             HStack {

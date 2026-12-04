@@ -36,6 +36,8 @@ final class Preferences: ObservableObject {
     @Published var showDisk: Bool { didSet { UserDefaults.standard.set(showDisk, forKey: "showDisk") } }
     @Published var showNetwork: Bool { didSet { UserDefaults.standard.set(showNetwork, forKey: "showNetwork") } }
     @Published var reduceMotion: Bool { didSet { UserDefaults.standard.set(reduceMotion, forKey: "reduceMotion") } }
+    @Published var confirmBeforeCleaning: Bool { didSet { UserDefaults.standard.set(confirmBeforeCleaning, forKey: "confirmBeforeCleaning") } }
+    @Published var globalShortcut: Bool { didSet { UserDefaults.standard.set(globalShortcut, forKey: "globalShortcut"); GlobalHotKey.shared.setEnabled(globalShortcut) } }
     init() {
         let d = UserDefaults.standard
         language = d.string(forKey: "language") ?? (Locale.preferredLanguages.first?.hasPrefix("pt") == true ? "pt-PT" : "en")
@@ -46,6 +48,8 @@ final class Preferences: ObservableObject {
         showDisk = d.object(forKey: "showDisk") as? Bool ?? false
         showNetwork = d.object(forKey: "showNetwork") as? Bool ?? true
         reduceMotion = d.bool(forKey: "reduceMotion")
+        confirmBeforeCleaning = d.object(forKey: "confirmBeforeCleaning") as? Bool ?? true
+        globalShortcut = d.object(forKey: "globalShortcut") as? Bool ?? true
     }
     func t(_ pt: String, _ en: String) -> String { language == "pt-PT" ? pt : en }
     var scheme: ColorScheme? { appearance == "dark" ? .dark : appearance == "light" ? .light : nil }
