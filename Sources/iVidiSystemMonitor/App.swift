@@ -83,7 +83,7 @@ struct SystemMonitorApp: App {
                 .environment(\.locale, preferences.locale)
                 .motionAware(preferences)
         } label: {
-            Image(nsImage: MenuBarIcon.image(symbol: metric == .memory && cleaner.running ? "sparkles" : metric.symbol, value: metric.value(monitor.snapshot)))
+            Image(nsImage: MenuBarIcon.image(symbol: metric == .memory && cleaner.running ? "sparkles" : metric.symbol, value: metric.value(monitor.snapshot), reserve: metric.widestValue))
         }.menuBarExtraStyle(.window)
     }
 }

@@ -119,3 +119,13 @@ final class PressureCleanerTests: XCTestCase {
         XCTAssertGreaterThan(s?.free ?? 0, 0)
     }
 }
+
+@MainActor final class MenuBarWidthTests: XCTestCase {
+    func testMenuBarItemKeepsOneWidth() {
+        for metric in MenuMetric.allCases {
+            let samples = metric == .network ? ["0 B/s", "6 KB/s", "1023 KB/s", "120.5 MB/s", "1.25 GB/s"] : ["5%", "55%", "100%", "…", "AC"]
+            let widths = Set(samples.map { MenuBarIcon.image(symbol: metric.symbol, value: $0, reserve: metric.widestValue).size.width })
+            XCTAssertEqual(widths.count, 1, "\(metric) changed width: \(widths)")
+        }
+    }
+}

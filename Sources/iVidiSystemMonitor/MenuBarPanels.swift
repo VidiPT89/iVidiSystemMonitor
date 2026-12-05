@@ -45,6 +45,14 @@ enum MenuMetric: String, CaseIterable, Identifiable {
         case .battery: return s.battery.map(Display.percent) ?? "AC"
         }
     }
+    /// The widest text this metric can show, so its menu bar item keeps one width
+    /// and does not push the items beside it when the number grows ("5%" to "100%").
+    var widestValue: String {
+        switch self {
+        case .network: return Display.number(888.8, digits: 1) + " MB/s"
+        default: return "100%"
+        }
+    }
 }
 
 enum MenuBarIcon {
@@ -53,19 +61,27 @@ enum MenuBarIcon {
 
     /// Cached by symbol and text: the scene body runs on every update, but a label only needs
     /// drawing when its text changes.
-    @MainActor static func image(symbol: String, value: String) -> NSImage {
-        let key = symbol + "|" + value
+    /// `reserve` is the widest value the item can show: the label always takes its width,
+    /// with the value aligned to the right, so the item never changes size.
+    @MainActor static func image(symbol: String, value: String, reserve: String = "") -> NSImage {
+        let key = symbol + "|" + value + "|" + reserve
         if let hit = cache[key] { return hit }
         if cache.count > 400 { cache.removeAll() }
-        let image = render(symbol: symbol, value: value)
+        let image = render(symbol: symbol, value: value, reserve: reserve)
         cache[key] = image
         return image
     }
 
-    @MainActor private static func render(symbol: String, value: String) -> NSImage {
+    @MainActor private static func render(symbol: String, value: String, reserve: String) -> NSImage {
         let label = HStack(spacing: 3) {
             Image(systemName: symbol).font(.system(size: 12, weight: .medium))
-            if !value.isEmpty { Text(value).font(.system(size: 12, weight: .medium)).monospacedDigit() }
+            if !value.isEmpty {
+                ZStack(alignment: .trailing) {
+                    Text(reserve).hidden()
+                    Text(value)
+                }
+                .font(.system(size: 12, weight: .medium)).monospacedDigit()
+            }
         }
         .foregroundStyle(.black)
         .frame(height: 18)
