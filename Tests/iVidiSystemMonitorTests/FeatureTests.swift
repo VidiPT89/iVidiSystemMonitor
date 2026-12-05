@@ -122,10 +122,16 @@ final class PressureCleanerTests: XCTestCase {
 
 @MainActor final class MenuBarWidthTests: XCTestCase {
     func testMenuBarItemKeepsOneWidth() {
-        for metric in MenuMetric.allCases {
-            let samples = metric == .network ? ["0 B/s", "6 KB/s", "1023 KB/s", "120.5 MB/s", "1.25 GB/s"] : ["5%", "55%", "100%", "…", "AC"]
+        // The network item shows two stacked lines and is checked below.
+        for metric in MenuMetric.allCases where metric != .network {
+            let samples = ["5%", "55%", "100%", "…", "AC"]
             let widths = Set(samples.map { MenuBarIcon.image(symbol: metric.symbol, value: $0, reserve: metric.widestValue).size.width })
             XCTAssertEqual(widths.count, 1, "\(metric) changed width: \(widths)")
         }
+        let rates = ["0 B/s", "6 KB/s", "1023 KB/s", "120.5 MB/s"]
+        let stacked = Set(rates.flatMap { up in rates.map { down in
+            MenuBarIcon.image(lines: [("arrow.up", up), ("arrow.down", down)], reserve: MenuMetric.network.widestValue).size.width
+        } })
+        XCTAssertEqual(stacked.count, 1, "network changed width: \(stacked)")
     }
 }

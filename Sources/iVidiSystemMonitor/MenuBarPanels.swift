@@ -47,6 +47,13 @@ enum MenuMetric: String, CaseIterable, Identifiable {
     }
     /// The widest text this metric can show, so its menu bar item keeps one width
     /// and does not push the items beside it when the number grows ("5%" to "100%").
+    /// Metrics with two readings show them stacked in one item: upload above, download below.
+    @MainActor func menuBarLines(_ s: Snapshot) -> [(symbol: String, value: String)]? {
+        switch self {
+        case .network: return [("arrow.up", Display.rate(s.upload)), ("arrow.down", Display.rate(s.download))]
+        default: return nil
+        }
+    }
     var widestValue: String {
         switch self {
         case .network: return Display.number(888.8, digits: 1) + " MB/s"
@@ -72,25 +79,58 @@ enum MenuBarIcon {
         return image
     }
 
+    /// Every item uses the same typeface and weight; only the stacked network item is smaller.
+    private static let weight: Font.Weight = .medium
+    private static func valueFont(size: CGFloat) -> Font { .system(size: size, weight: weight).monospacedDigit() }
+
+    /// Two readings stacked in one item, each right-aligned in the width of `reserve`.
+    @MainActor static func image(lines: [(symbol: String, value: String)], reserve: String) -> NSImage {
+        let key = lines.map { $0.symbol + "|" + $0.value }.joined(separator: "||") + "|" + reserve
+        if let hit = cache[key] { return hit }
+        if cache.count > 400 { cache.removeAll() }
+        let label = VStack(alignment: .trailing, spacing: -1) {
+            ForEach(lines.indices, id: \.self) { index in
+                HStack(spacing: 2) {
+                    Image(systemName: lines[index].symbol).font(.system(size: 7, weight: weight))
+                    ZStack(alignment: .trailing) {
+                        Text(reserve).hidden()
+                        Text(lines[index].value)
+                    }
+                }
+            }
+        }
+        .font(valueFont(size: 9))
+        .foregroundStyle(.black)
+        .frame(height: 22)
+        let image = finish(label, fallback: lines.first?.symbol ?? "network", description: lines.map(\.value).joined(separator: ", "))
+        cache[key] = image
+        return image
+    }
+
+    @MainActor private static func finish(_ label: some View, fallback: String, description: String) -> NSImage {
+        let renderer = ImageRenderer(content: label)
+        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
+        let image = renderer.nsImage ?? NSImage(systemSymbolName: fallback, accessibilityDescription: nil) ?? NSImage()
+        image.isTemplate = true
+        image.accessibilityDescription = description
+        return image
+    }
+
     @MainActor private static func render(symbol: String, value: String, reserve: String) -> NSImage {
-        let label = HStack(spacing: 3) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .medium))
+        // A tight gap keeps every item narrow, so all of them fit in the menu bar.
+        let label = HStack(spacing: 2) {
+            Image(systemName: symbol).font(.system(size: 11, weight: weight))
             if !value.isEmpty {
                 ZStack(alignment: .trailing) {
                     Text(reserve).hidden()
                     Text(value)
                 }
-                .font(.system(size: 12, weight: .medium)).monospacedDigit()
+                .font(valueFont(size: 12))
             }
         }
         .foregroundStyle(.black)
         .frame(height: 18)
-        let renderer = ImageRenderer(content: label)
-        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
-        let image = renderer.nsImage ?? NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage()
-        image.isTemplate = true
-        image.accessibilityDescription = value.isEmpty ? "iVidiSystemMonitor" : value
-        return image
+        return finish(label, fallback: symbol, description: value.isEmpty ? "iVidiSystemMonitor" : value)
     }
 }
 

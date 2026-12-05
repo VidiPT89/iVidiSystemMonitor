@@ -83,7 +83,11 @@ struct SystemMonitorApp: App {
                 .environment(\.locale, preferences.locale)
                 .motionAware(preferences)
         } label: {
-            Image(nsImage: MenuBarIcon.image(symbol: metric == .memory && cleaner.running ? "sparkles" : metric.symbol, value: metric.value(monitor.snapshot), reserve: metric.widestValue))
+            if let lines = metric.menuBarLines(monitor.snapshot) {
+                Image(nsImage: MenuBarIcon.image(lines: lines, reserve: metric.widestValue))
+            } else {
+                Image(nsImage: MenuBarIcon.image(symbol: metric == .memory && cleaner.running ? "sparkles" : metric.symbol, value: metric.value(monitor.snapshot), reserve: metric.widestValue))
+            }
         }.menuBarExtraStyle(.window)
     }
 }
