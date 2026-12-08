@@ -58,5 +58,16 @@ system monitor,cpu,memory,ram cleaner,menu bar,stats,gpu,battery,network,disk,ac
 ## Review notes
 iVidiSystemMonitor is a system monitor that lives in the menu bar. No account or sign-in is needed.
 Memory cleanup ("Quick clean" / "Deep clean") works inside the App Sandbox without any privileged command: the app briefly reserves memory so macOS releases cached files and compresses idle memory, then frees it immediately (capped at half the RAM, about 1–2 seconds). Deep clean then lists the apps using the most memory; "Show" brings an app to the front so the user can quit it.
-Web access is off by default. When turned on in Settings it serves a read-only dashboard on port 8089 bound to localhost; every API request requires the passkey shown in Settings. The local network option is opt-in (network.server entitlement).
+
+USE OF com.apple.security.network.server
+The app includes a web server that listens for incoming connections, so this entitlement is required. It is the "Web access and API" feature, which serves a read-only dashboard and a JSON API with this Mac's statistics. It is implemented with NWListener (Network framework) and is off by default, so the app does not listen on any port until the user turns it on.
+How to test it:
+1. Open the app's main window and select Settings in the sidebar.
+2. In the "Web access and API" card, turn on "Enable web dashboard and REST API".
+3. Click Copy next to Passkey.
+4. Click the link shown in the card (http://localhost:8089/). The page opens in the browser, served by the app.
+5. Paste the passkey and press Return. Live CPU, memory, network and disk values appear.
+By default the server only accepts connections from this Mac. "Allow other devices on the local network" is a separate option, also off by default, for viewing the dashboard from another device. Every API request requires the passkey. Without the entitlement, the App Sandbox blocks the listener and this feature cannot work.
+
+USE OF com.apple.security.network.client
 The public IP is fetched from api.ipify.org only when the user presses "Show" in the Network section.
