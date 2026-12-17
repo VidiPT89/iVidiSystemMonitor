@@ -27,13 +27,20 @@ import ServiceManagement
     func openLoginItemsSettings() { SMAppService.openSystemSettingsLoginItems() }
 
     /// Hiding the Dock icon turns the app into a menu bar utility; the dashboard still opens from the menu bar.
-    func applyDockIcon(_ visible: Bool) {
+    func applyDockIcon(_ visible: Bool, activate: Bool = true) {
         guard NSApp != nil else { return }
         NSApp.setActivationPolicy(visible ? .regular : .accessory)
-        if !visible { NSApp.activate(ignoringOtherApps: true) }
+        if !visible && activate { NSApp.activate(ignoringOtherApps: true) }
+    }
+
+    /// True when macOS opened the app as a login item. Only valid while the app is launching.
+    static var openedAtLogin: Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        return event?.eventID == AEEventID(kAEOpenApplication)
+            && event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
     }
 
     static var version: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.1.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "dev"
     }
 }

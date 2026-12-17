@@ -31,13 +31,15 @@ DASHBOARD
 • Overview of processor, memory, storage, network and power
 • Per-core CPU load and GPU utilization
 • Memory breakdown: apps, wired, compressed, cache and free
-• CPU and memory for every open app, with five minutes of history
-• Disk space for every volume, eject external disks, and a large file finder
+• CPU and memory for every open app, plus your background processes
+• Seven days of history, with the apps behind the busy moments
+• Memory pressure, the level macOS itself uses
+• Disk space for every volume, live read and write speeds, eject external disks, and a large file finder
 • Download and upload rates, local IP addresses and, on request, your public IP
 • Battery level, health, charge cycles and temperature
 
 ALERTS, EXPORT AND WEB ACCESS
-• Optional notifications when CPU or memory stay high, the disk is almost full, the battery is low or the Mac runs hot
+• Optional notifications when CPU stays high or memory runs short, naming the app responsible, or when the disk is almost full, the battery is low or the Mac runs hot
 • Export history and per-app usage as CSV
 • Optional read-only web dashboard and JSON API, protected by a passkey
 
@@ -46,11 +48,24 @@ MADE FOR MACOS
 • Light, Dark or System appearance
 • English and Portuguese (Portugal)
 • Open at login, optional menu-bar-only mode without a Dock icon
-• Light on resources: about 1–2% CPU with just the menu bar
+• Light on resources: about 2% of one processor core
 
 Everything stays on your Mac. iVidiSystemMonitor collects no data.
 
 Developed by David Arsénio Martins — ividi.dev
+
+## What's New (1.2.0)
+• New History section: processor, memory and network over 1 hour, 24 hours or 7 days, and what kept your Mac busy
+• Memory pressure, disk read and write speeds, and background processes
+• Smarter alerts: they name the app responsible, memory alerts follow macOS's own pressure level, and a full disk no longer alerts every 15 minutes
+• Disk sizes now match Finder
+• Web access turns off at once, even while paused, and Settings tells you when the port is in use
+• Settings (⌘,) opens even when the window is closed
+• Much lower processor use while the window is open
+• Opening at login stays in the menu bar, without a window in the way
+• ⌘1 to ⌘8 jump to each section
+• Clear messages when a disk cannot be ejected or a file cannot be moved to the Trash
+• Better VoiceOver labels
 
 ## Keywords
 system monitor,cpu,memory,ram cleaner,menu bar,stats,gpu,battery,network,disk,activity,performance

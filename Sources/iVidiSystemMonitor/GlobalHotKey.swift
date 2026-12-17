@@ -2,10 +2,10 @@ import Carbon.HIToolbox
 
 /// System-wide ⌃⌥⌘K shortcut for cleaning the memory cache.
 /// Carbon hot keys work without Accessibility permission.
-final class GlobalHotKey {
+@MainActor final class GlobalHotKey {
     static let shared = GlobalHotKey()
     static let label = "⌃⌥⌘K"
-    var action: (() -> Void)?
+    var action: (@MainActor () -> Void)?
     private var hotKey: EventHotKeyRef?
     private var handler: EventHandlerRef?
 
@@ -16,7 +16,7 @@ final class GlobalHotKey {
         if handler == nil {
             var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
             InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-                DispatchQueue.main.async { GlobalHotKey.shared.action?() }
+                Task { @MainActor in GlobalHotKey.shared.action?() }
                 return noErr
             }, 1, &spec, nil, &handler)
         }

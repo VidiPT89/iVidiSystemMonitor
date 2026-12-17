@@ -35,7 +35,7 @@ final class MetricsTests: XCTestCase {
     func testCleanupReportsOnlyGainedFreeMemory() {
         XCTAssertEqual(MemoryStats.freed(before: 100, after: 400), 300)
         XCTAssertEqual(MemoryStats.freed(before: 400, after: 100), 0)
-        XCTAssertGreaterThan(MemoryStats.reclaimableBytes(), 0)
+        XCTAssertGreaterThan(MemoryStats.freeBytes(), 0)
     }
     func testPasswordlessRuleScriptSurvivesAppleScriptQuoting() throws {
         // Same script the app runs as admin, pointed at a temp file and without chown, run unprivileged.
@@ -60,6 +60,5 @@ final class MetricsTests: XCTestCase {
         let apps = DeepCleaner.appFootprints()
         XCTAssertTrue(apps.allSatisfy { $0.bytes > 0 })
         XCTAssertEqual(apps.map(\.bytes), apps.map(\.bytes).sorted(by: >))
-        for app in apps.prefix(5) { print("footprint", app.name, Int(app.bytes / 1_048_576), "MB") }
     }
 }

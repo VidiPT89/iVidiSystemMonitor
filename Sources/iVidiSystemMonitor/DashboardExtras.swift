@@ -46,7 +46,6 @@ struct InfoRow: View {
 struct MemoryBreakdown: View {
     @EnvironmentObject var p: Preferences
     @EnvironmentObject var m: Monitor
-    @Environment(\.motion) private var motion
     var body: some View {
         let s = m.snapshot
         let parts: [(String, Double, Color)] = [
@@ -68,7 +67,6 @@ struct MemoryBreakdown: View {
                 }
             }
             .frame(height: 14)
-            .animation(motion ? .spring(response: 0.6, dampingFraction: 0.85) : nil, value: s.memoryUsed)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], alignment: .leading, spacing: 10) {
                 ForEach(parts, id: \.0) { part in
                     HStack(spacing: 8) {
@@ -93,7 +91,7 @@ struct GPUCard: View {
             CardTitle(text: "GPU", symbol: "cube.transparent", color: pinkAccent)
             if let gpu = m.snapshot.gpu {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(Display.percent(gpu.utilization)).font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
+                    Text(Display.percent(gpu.utilization)).font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
                     Spacer()
                     Text(gpu.name).font(.caption).foregroundStyle(.secondary)
                 }
@@ -112,7 +110,6 @@ struct TopAppsCard: View {
     var limit = 6
     @EnvironmentObject var p: Preferences
     @EnvironmentObject var m: Monitor
-    @Environment(\.motion) private var motion
     var body: some View {
         let list = Array(m.apps.sorted { sort == .cpu ? $0.cpu > $1.cpu : $0.memory > $1.memory }.prefix(limit))
         let top = max(sort == .cpu ? (list.first?.cpu ?? 1) : (list.first?.memory ?? 1), 0.0001)
@@ -130,7 +127,6 @@ struct TopAppsCard: View {
                 }
                 .font(.system(size: 13))
             }
-            .animation(motion ? .spring(response: 0.45, dampingFraction: 0.85) : nil, value: list.map(\.id))
             if sort == .cpu { Text(p.t("100% equivale a um núcleo completo.", "100% equals one full core.")).font(.caption).foregroundStyle(.secondary) }
         }
     }
@@ -153,7 +149,6 @@ struct AppIcon: View {
 struct AppsSection: View {
     @EnvironmentObject var p: Preferences
     @EnvironmentObject var m: Monitor
-    @Environment(\.motion) private var motion
     @State private var sortByMemory = false
     @State private var selected: String?
 
@@ -170,8 +165,8 @@ struct AppsSection: View {
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 3) {
-                            Text("CPU " + Display.percent(app.cpu)).monospacedDigit().contentTransition(.numericText())
-                            Text(Display.bytes(app.memory)).monospacedDigit().foregroundStyle(.secondary).contentTransition(.numericText())
+                            Text("CPU " + Display.percent(app.cpu)).monospacedDigit()
+                            Text(Display.bytes(app.memory)).monospacedDigit().foregroundStyle(.secondary)
                         }
                     }
                     let history = m.appHistory[app.id] ?? []
@@ -194,7 +189,7 @@ struct AppsSection: View {
                     CardTitle(text: p.t("Aplicações abertas", "Open apps"), symbol: "square.stack.3d.up")
                     Spacer()
                     Picker("", selection: $sortByMemory) { Text("CPU").tag(false); Text(p.t("Memória", "Memory")).tag(true) }.pickerStyle(.segmented).frame(width: 180)
-                    Button { CSVExporter.save(CSVExporter.apps(list), name: "iVidiSystemMonitor-apps.csv") } label: { Image(systemName: "square.and.arrow.up") }.help(p.t("Exportar CSV", "Export CSV"))
+                    Button { CSVExporter.save(CSVExporter.apps(list), name: "iVidiSystemMonitor-apps.csv") } label: { Image(systemName: "square.and.arrow.up") }.help(p.t("Exportar CSV", "Export CSV")).accessibilityLabel(p.t("Exportar CSV", "Export CSV"))
                 }
                 ForEach(list) { app in
                     Button { selected = app.id } label: {
@@ -210,9 +205,9 @@ struct AppsSection: View {
                         .contentShape(Rectangle())
                     }.buttonStyle(PressableStyle())
                 }
-                .animation(motion ? .spring(response: 0.45, dampingFraction: 0.85) : nil, value: list.map(\.id))
             }
             .reveal(1)
+            if !m.background.isEmpty { BackgroundCard().reveal(2) }
         }
     }
 }
@@ -224,14 +219,24 @@ struct EjectButton: View {
     @EnvironmentObject var p: Preferences
     @EnvironmentObject var m: Monitor
     @State private var failed = false
+    @State private var ejecting = false
     var body: some View {
-        Button {
-            do { try NSWorkspace.shared.unmountAndEjectDevice(at: URL(fileURLWithPath: volume.path)); m.forceDiskRefresh() }
-            catch { failed = true }
-        } label: { Label(p.t("Ejetar", "Eject"), systemImage: "eject.fill") }
-        .buttonStyle(.bordered).controlSize(.small)
-        .help(failed ? p.t("Não foi possível ejetar: o disco está em uso.", "Could not eject: the disk is in use.") : p.t("Ejetar disco", "Eject disk"))
-        .tint(failed ? .orange : nil)
+        HStack(spacing: 8) {
+            Button(action: eject) { Label(ejecting ? p.t("A ejetar…", "Ejecting…") : p.t("Ejetar", "Eject"), systemImage: "eject.fill") }
+                .buttonStyle(.bordered).controlSize(.small).disabled(ejecting)
+                .help(p.t("Ejetar disco", "Eject disk"))
+            if failed { Text(p.t("Não foi possível ejetar: o disco está em uso.", "Could not eject: the disk is in use.")).font(.caption).foregroundStyle(.orange) }
+        }
+    }
+    /// Off the main thread: a slow disk can take several seconds to finish writing.
+    private func eject() {
+        ejecting = true; failed = false
+        let url = URL(fileURLWithPath: volume.path)
+        Task {
+            let done = await Task.detached { (try? NSWorkspace.shared.unmountAndEjectDevice(at: url)) != nil }.value
+            ejecting = false; failed = !done
+            if done { m.forceDiskRefresh() }
+        }
     }
 }
 
@@ -263,6 +268,9 @@ struct LargeFilesCard: View {
             } else if scanner.finished && scanner.files.isEmpty {
                 Text(p.t("Nenhum ficheiro acima deste tamanho.", "No files above this size.")).font(.caption).foregroundStyle(.secondary)
             }
+            if let name = scanner.trashFailed {
+                Label(p.t("Não foi possível mover \(name) para o Lixo.", "Could not move \(name) to the Trash."), systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+            }
             ForEach(Array(scanner.files.prefix(30).enumerated()), id: \.element.id) { index, file in
                 HStack(spacing: 10) {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: file.url.path)).resizable().frame(width: 22, height: 22)
@@ -271,9 +279,9 @@ struct LargeFilesCard: View {
                         Text(file.url.deletingLastPathComponent().path.replacingOccurrences(of: NSHomeDirectory(), with: "~")).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     }
                     Spacer()
-                    Text(Display.bytes(file.size)).monospacedDigit().foregroundStyle(.secondary)
-                    Button { NSWorkspace.shared.activateFileViewerSelecting([file.url]) } label: { Image(systemName: "magnifyingglass") }.buttonStyle(.borderless).help(p.t("Mostrar no Finder", "Show in Finder"))
-                    Button { pendingTrash = file } label: { Image(systemName: "trash") }.buttonStyle(.borderless).foregroundStyle(.red).help(p.t("Mover para o Lixo", "Move to Trash"))
+                    Text(Display.storage(file.size)).monospacedDigit().foregroundStyle(.secondary)
+                    Button { NSWorkspace.shared.activateFileViewerSelecting([file.url]) } label: { Image(systemName: "magnifyingglass") }.buttonStyle(.borderless).help(p.t("Mostrar no Finder", "Show in Finder")).accessibilityLabel(p.t("Mostrar no Finder", "Show in Finder"))
+                    Button { pendingTrash = file } label: { Image(systemName: "trash") }.buttonStyle(.borderless).foregroundStyle(.red).help(p.t("Mover para o Lixo", "Move to Trash")).accessibilityLabel(p.t("Mover para o Lixo", "Move to Trash"))
                 }
                 .font(.system(size: 13))
                 .reveal(min(index, 10))
@@ -283,7 +291,7 @@ struct LargeFilesCard: View {
             Button(p.t("Mover para o Lixo", "Move to Trash"), role: .destructive) { scanner.trash(file) }
             Button(p.t("Cancelar", "Cancel"), role: .cancel) {}
         } message: { file in
-            Text(file.url.lastPathComponent + " · " + Display.bytes(file.size))
+            Text(file.url.lastPathComponent + " · " + Display.storage(file.size))
         }
     }
 }
@@ -303,6 +311,7 @@ struct AddressesCard: View {
                 Text(p.t("IP público", "Public IP")).foregroundStyle(.secondary)
                 Spacer()
                 if let ip = m.publicIP { Text(ip).monospacedDigit().textSelection(.enabled) }
+                if m.publicIPFailed { Text(p.t("sem resposta", "no response")).foregroundStyle(.orange) }
                 Button(m.fetchingPublicIP ? p.t("A obter…", "Fetching…") : (m.publicIP == nil ? p.t("Mostrar", "Show") : p.t("Atualizar", "Refresh"))) { m.fetchPublicIP() }
                     .buttonStyle(.link).disabled(m.fetchingPublicIP)
             }.font(.system(size: 13))
@@ -341,6 +350,7 @@ struct BatteryHealthCard: View {
 
 struct AlertsSettingsCard: View {
     @EnvironmentObject var p: Preferences
+    @EnvironmentObject var m: Monitor
     @ObservedObject var alerts = AlertEngine.shared
     var body: some View {
         Card {
@@ -350,15 +360,18 @@ struct AlertsSettingsCard: View {
             if p.alertsEnabled {
                 if alerts.authorized == false {
                     Label(p.t("As notificações estão desativadas para o iVidiSystemMonitor nas Definições do Sistema.", "Notifications are turned off for iVidiSystemMonitor in System Settings."), systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+                    Button(p.t("Abrir Definições do Sistema", "Open System Settings")) { alerts.openSystemSettings() }.buttonStyle(.link).font(.caption)
                 }
                 slider(p.t("CPU acima de", "CPU above"), $p.alertCPU, 0.5...1)
-                slider(p.t("Memória acima de", "Memory above"), $p.alertMemory, 0.5...1)
+                if m.snapshot.pressure == nil { slider(p.t("Memória acima de", "Memory above"), $p.alertMemory, 0.5...1) }
                 slider(p.t("Disco acima de", "Disk above"), $p.alertDisk, 0.5...0.99)
                 slider(p.t("Bateria abaixo de", "Battery below"), $p.alertBattery, 0.05...0.5)
                 Toggle(p.t("Avisar quando o Mac aquecer", "Warn when the Mac runs hot"), isOn: $p.alertThermal)
-                Text(p.t("CPU e memória só avisam se o limite se mantiver 30 segundos. Cada alerta repete no máximo a cada 15 minutos. O alerta de memória tem um botão de limpeza rápida.", "CPU and memory only alert if the limit holds for 30 seconds. Each alert repeats at most every 15 minutes. The memory alert has a quick clean button.")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(p.t("O CPU avisa ao fim de 30 segundos acima do limite. A memória avisa quando o próprio macOS diz que está com falta dela, e esse alerta tem um botão de limpeza rápida. Cada alerta repete no máximo a cada 15 minutos; os de disco e bateria só repetem se a situação piorar.", "CPU alerts after 30 seconds above the limit. Memory alerts when macOS itself reports a shortage, and that alert has a quick clean button. Each alert repeats at most every 15 minutes; disk and battery alerts repeat only if things get worse.")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
+        .onAppear { alerts.refreshAuthorization() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in alerts.refreshAuthorization() }
     }
     private func slider(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View {
         HStack { Text(title).frame(width: 150, alignment: .leading); Slider(value: value, in: range, step: 0.05); Text(Display.percent(value.wrappedValue)).monospacedDigit().frame(width: 44, alignment: .trailing) }.font(.system(size: 13))
@@ -369,6 +382,7 @@ struct WebAccessCard: View {
     @EnvironmentObject var p: Preferences
     @EnvironmentObject var m: Monitor
     @State private var copied = false
+    @ObservedObject private var web = WebStatus.shared
     var body: some View {
         Card {
             CardTitle(text: p.t("Acesso web e API", "Web access and API"), symbol: "globe", color: blueAccent)
@@ -387,6 +401,9 @@ struct WebAccessCard: View {
                     Button(copied ? p.t("Copiada", "Copied") : p.t("Copiar", "Copy")) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(p.webKey, forType: .string); copied = true }.buttonStyle(.link)
                     Button(p.t("Nova chave", "New key")) { p.regenerateWebKey(); copied = false }.buttonStyle(.link)
                 }.font(.system(size: 13))
+                if case .failed(let reason) = web.status {
+                    Label(message(reason), systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+                }
                 if p.webLAN {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(p.t("IPs autorizados (vazio = qualquer IP da rede, separados por vírgulas)", "Allowed IPs (empty = any IP on the network, comma separated)")).font(.caption).foregroundStyle(.secondary)
@@ -401,6 +418,14 @@ struct WebAccessCard: View {
                 }
                 Text(p.t("API: GET /api/metrics e /api/apps com o cabeçalho X-API-Key. Só leitura; a ligação é HTTP sem cifra, por isso usa apenas em redes de confiança.", "API: GET /api/metrics and /api/apps with the X-API-Key header. Read-only; the connection is unencrypted HTTP, so use it only on trusted networks.")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    private func message(_ reason: String) -> String {
+        switch reason {
+        case "port": return p.t("Porta inválida: usa um número entre 1024 e 65535.", "Invalid port: use a number between 1024 and 65535.")
+        case "busy": return p.t("A porta está a ser usada por outra app. Escolhe outra.", "Another app is using this port. Choose a different one.")
+        default: return p.t("Não foi possível iniciar o servidor. Tenta outra porta.", "The server could not start. Try another port.")
         }
     }
 }

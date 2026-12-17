@@ -2,30 +2,31 @@ import SwiftUI
 
 /// Dock menu entry and global shortcut for quick memory cleaning.
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    var preferences: Preferences { Preferences.shared }
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Sampling starts at launch so the menu bar has values before any window opens.
-        MainActor.assumeIsolated {
-            Monitor.shared.start(preferences: .shared)
-            AlertEngine.shared.configure()
-            if !Preferences.shared.showInDock { AppPresence.shared.applyDockIcon(false) }
-        }
-        GlobalHotKey.shared.action = { Task { @MainActor in MemoryCleaner.shared.clean() } }
-        GlobalHotKey.shared.setEnabled(UserDefaults.standard.object(forKey: "globalShortcut") as? Bool ?? true)
+        Monitor.shared.start(preferences: .shared)
+        AlertEngine.shared.configure()
+        let atLogin = AppPresence.openedAtLogin
+        if !Preferences.shared.showInDock { AppPresence.shared.applyDockIcon(false, activate: !atLogin) }
+        GlobalHotKey.shared.action = { MemoryCleaner.shared.clean() }
+        GlobalHotKey.shared.setEnabled(Preferences.shared.globalShortcut)
+        // Opened by macOS at login: stay in the menu bar instead of putting a window in front of the user.
+        if atLogin { DispatchQueue.main.async { NSApp.windows.first { $0.identifier?.rawValue == "dashboard" }?.close() } }
     }
+    func applicationWillTerminate(_ notification: Notification) { HistoryStore.shared.flush() }
     /// Closing the dashboard must not quit: the menu bar items keep running.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
-        let pt = preferences.language == "pt-PT"
         let menu = NSMenu()
-        let item = NSMenuItem(title: pt ? "Limpeza rápida da memória" : "Quick memory clean", action: #selector(cleanFromDock), keyEquivalent: "")
+        menu.autoenablesItems = false
+        let item = NSMenuItem(title: Preferences.shared.t("Limpeza rápida da memória", "Quick memory clean"), action: #selector(cleanFromDock), keyEquivalent: "")
         item.target = self
         item.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
-        item.isEnabled = !MainActor.assumeIsolated { MemoryCleaner.shared.running }
+        item.isEnabled = !MemoryCleaner.shared.running
         menu.addItem(item)
         return menu
     }
-    @objc func cleanFromDock() { Task { @MainActor in MemoryCleaner.shared.clean() } }
+    @MainActor @objc func cleanFromDock() { MemoryCleaner.shared.clean() }
 }
 
 @main
@@ -44,18 +45,7 @@ struct SystemMonitorApp: App {
         .defaultSize(width: 1080, height: 820)
         .windowStyle(.hiddenTitleBar)
         .commands {
-            CommandGroup(replacing: .appSettings) {
-                Button(preferences.t("Definições…", "Settings…")) { monitor.selected = .settings }
-                    .keyboardShortcut(",")
-            }
-            CommandMenu(preferences.t("Memória", "Memory")) {
-                Button(preferences.t("Limpeza rápida", "Quick clean")) { cleaner.clean() }
-                    .keyboardShortcut("k", modifiers: [.command, .shift])
-                    .disabled(cleaner.running)
-                Button(preferences.t("Limpeza profunda", "Deep clean")) { monitor.selected = .memory; DeepCleaner.shared.start() }
-                    .keyboardShortcut("k", modifiers: [.command, .shift, .option])
-                    .disabled(cleaner.running)
-            }
+            AppCommands()
         }
         // One menu bar item per metric, each with its own panel; turned on and off in Settings.
         // Declared right to left: the menu bar places later items further left.
@@ -66,7 +56,7 @@ struct SystemMonitorApp: App {
         metricItem(.gpu, isOn: preferences.menuBarBinding(\.showGPU, when: SystemInfo.hasGPU))
         metricItem(.cpu, isOn: preferences.menuBarBinding(\.showCPU))
         // Fallback so the app stays reachable when every metric is hidden.
-        MenuBarExtra(isInserted: Binding(get: { !(preferences.showCPU || preferences.showMemory || preferences.showDisk || preferences.showNetwork || preferences.showGPU || preferences.showBattery) }, set: { _ in })) {
+        MenuBarExtra(isInserted: Binding(get: { !preferences.hasMenuBarItem }, set: { _ in })) {
             MenuPanel().environmentObject(preferences).environmentObject(monitor)
                 .preferredColorScheme(preferences.scheme)
                 .environment(\.locale, preferences.locale)
@@ -84,11 +74,43 @@ struct SystemMonitorApp: App {
                 .motionAware(preferences)
         } label: {
             if let lines = metric.menuBarLines(monitor.snapshot) {
-                Image(nsImage: MenuBarIcon.image(lines: lines, reserve: metric.widestValue))
+                Image(nsImage: MenuBarIcon.image(lines: lines, reserve: metric.widestValue, name: metric.name(preferences)))
             } else {
-                Image(nsImage: MenuBarIcon.image(symbol: metric == .memory && cleaner.running ? "sparkles" : metric.symbol, value: metric.value(monitor.snapshot), reserve: metric.widestValue))
+                Image(nsImage: MenuBarIcon.image(symbol: metric == .memory && cleaner.running ? "sparkles" : metric.symbol, value: metric.value(monitor.snapshot), reserve: metric.widestValue, name: metric.name(preferences)))
             }
         }.menuBarExtraStyle(.window)
+    }
+}
+
+struct AppCommands: Commands {
+    @ObservedObject private var preferences = Preferences.shared
+    @ObservedObject private var cleaner = MemoryCleaner.shared
+    @ObservedObject private var deep = DeepCleaner.shared
+    @Environment(\.openWindow) private var openWindow
+    var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button(preferences.t("Definições…", "Settings…")) { open(.settings) }
+                .keyboardShortcut(",")
+        }
+        CommandMenu(preferences.t("Secções", "Sections")) {
+            ForEach(Array(Section.allCases.filter { $0 != .settings }.enumerated()), id: \.element) { index, section in
+                Button(section.title(preferences)) { open(section) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+            }
+        }
+        CommandMenu(preferences.t("Memória", "Memory")) {
+            Button(preferences.t("Limpeza rápida", "Quick clean")) { cleaner.clean() }
+                .keyboardShortcut("k", modifiers: [.command, .shift])
+                .disabled(cleaner.running || deep.running)
+            Button(preferences.t("Limpeza profunda", "Deep clean")) { open(.memory); deep.start() }
+                .keyboardShortcut("k", modifiers: [.command, .shift, .option])
+                .disabled(cleaner.running || deep.running)
+        }
+    }
+    /// The window may be closed while the menu bar items keep running.
+    private func open(_ section: Section) {
+        Monitor.shared.selected = section
+        openWindow(id: "dashboard")
     }
 }
 
@@ -124,7 +146,7 @@ struct MenuPanel: View {
             if deep.visible { DeepCleanView(compact: true) }
             ForEach([Section.processor, .memory, .storage, .network, .battery]) { section in
                 Button {
-                    m.selected = section; openWindow(id: "dashboard"); NSApp.activate(ignoringOtherApps: true)
+                    open(section)
                 } label: {
                     HStack {
                         Image(systemName: section.icon).frame(width: 22).foregroundStyle(.secondary)
@@ -137,19 +159,24 @@ struct MenuPanel: View {
             }
             Divider()
             HStack {
-                Button(p.t("Abrir painel", "Open dashboard")) { m.selected = .overview; openWindow(id: "dashboard"); NSApp.activate(ignoringOtherApps: true) }
+                Button(p.t("Abrir painel", "Open dashboard")) { open(.overview) }
                 Spacer()
-                Button { m.selected = .settings; openWindow(id: "dashboard"); NSApp.activate(ignoringOtherApps: true) } label: { Image(systemName: "gearshape") }.help(p.t("Definições", "Settings"))
-                Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }.help(p.t("Sair", "Quit"))
+                Button { open(.settings) } label: { Image(systemName: "gearshape") }.help(p.t("Definições", "Settings")).accessibilityLabel(p.t("Definições", "Settings"))
+                Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }.help(p.t("Sair", "Quit")).accessibilityLabel(p.t("Sair", "Quit"))
             }.buttonStyle(.borderless)
         }.padding(22).frame(width: 330)
     }
-    func value(_ section: Section) -> String {
+    private func open(_ section: Section) {
+        m.selected = section
+        openWindow(id: "dashboard")
+        NSApp.activate(ignoringOtherApps: true)
+    }
+    private func value(_ section: Section) -> String {
         let s = m.snapshot
         switch section {
         case .processor: return s.cpuAvailable ? Display.percent(s.cpu) : "…"
         case .memory: return s.memoryAvailable ? Display.bytes(s.memoryUsed) : "…"
-        case .storage: return s.volumes.first.map { Display.percent($0.fraction) } ?? "…"
+        case .storage: return s.mainVolume.map { Display.percent($0.fraction) } ?? "…"
         case .network: return "↓ " + Display.rate(s.download)
         case .battery: return s.battery.map(Display.percent) ?? p.t("Corrente", "AC power")
         default: return ""

@@ -38,6 +38,25 @@ final class FeatureTests: XCTestCase {
         XCTAssertTrue(WebAuth.ipAllowed("127.0.0.1", allowed: ["192.168.1.6"]))
     }
 
+    func testClientAddressesAreCompared() {
+        XCTAssertEqual(WebAuth.plainAddress("192.168.1.5"), "192.168.1.5")
+        XCTAssertEqual(WebAuth.plainAddress("192.168.1.5%en0"), "192.168.1.5")
+        XCTAssertEqual(WebAuth.plainAddress("::ffff:192.168.1.5"), "192.168.1.5")
+        XCTAssertEqual(WebAuth.plainAddress("fe80::1%en0"), "fe80::1")
+    }
+
+    func testAppStaysReachableFromTheMenuBar() {
+        XCTAssertTrue(Preferences.hasMenuBarItem(always: [false, true], battery: false, gpu: false))
+        XCTAssertTrue(Preferences.hasMenuBarItem(always: [false, false], battery: true, gpu: false))
+        // Battery is switched on in Settings but this Mac has none: the fallback icon must appear.
+        XCTAssertFalse(Preferences.hasMenuBarItem(always: [false, false], battery: false, gpu: false))
+    }
+
+    func testAppsSharingABundleIdentifierGetDifferentIDs() {
+        let apps = [AppUsage(id: "x", pid: 1, name: "Xcode", cpu: 0, memory: 1), AppUsage(id: "x", pid: 2, name: "Xcode-beta", cpu: 0, memory: 1), AppUsage(id: "y", pid: 3, name: "Y", cpu: 0, memory: 1)]
+        XCTAssertEqual(ProcessSampler.uniqueIDs(apps).map(\.id), ["x", "x#2", "y"])
+    }
+
     func testMachTimeConversion() {
         XCTAssertEqual(ProcessSampler.toNanos(24, (125, 3)), 1000)
         XCTAssertEqual(ProcessSampler.toNanos(1000, (1, 1)), 1000)
@@ -45,9 +64,12 @@ final class FeatureTests: XCTestCase {
 
     func testPerAppSamplingIsSane() {
         let sampler = ProcessSampler()
-        _ = sampler.sample(cores: 4)
+        _ = sampler.sample()
         Thread.sleep(forTimeInterval: 0.3)
-        let apps = sampler.sample(cores: 4)
+        let report = sampler.sample()
+        let apps = report.apps + report.background
+        XCTAssertFalse(report.background.isEmpty)
+        XCTAssertEqual(Set(report.background.map(\.id)).count, report.background.count)
         XCTAssertTrue(apps.allSatisfy { $0.cpu >= 0 && $0.memory > 0 })
         XCTAssertTrue(apps.allSatisfy { $0.cpu < Double(ProcessInfo.processInfo.activeProcessorCount) + 0.5 })
     }
@@ -83,6 +105,26 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(ok.1, "{\"cpu\":0.5}")
         XCTAssertEqual(try get("/", key: nil).0, 200)
         XCTAssertEqual(try get("/nope", key: nil).0, 404)
+        XCTAssertTrue(try sendInTwoPieces(port: port).hasPrefix("HTTP/1.1 200"))
+    }
+
+    /// The headers may arrive split across packets.
+    private func sendInTwoPieces(port: Int) throws -> String {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        defer { close(fd) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = in_port_t(port).bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let connected = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        XCTAssertEqual(connected, 0)
+        for piece in ["GET /api/metrics HTTP/1.1\r\nHost: x\r\n", "X-API-Key: secretkey\r\n\r\n"] {
+            _ = piece.withCString { send(fd, $0, strlen($0), 0) }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        let count = recv(fd, &buffer, buffer.count, 0)
+        return String(decoding: buffer.prefix(max(0, count)), as: UTF8.self)
     }
 }
 

@@ -70,6 +70,28 @@ enum SystemInfo {
         }
     }
 
+    /// Bytes read and written since startup by physical disks. Mounted disk images are skipped:
+    /// their data is already counted on the disk that holds the image.
+    static func diskBytes() -> Traffic {
+        var total = Traffic()
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDriver"), &iterator) == KERN_SUCCESS else { return total }
+        defer { IOObjectRelease(iterator) }
+        while case let service = IOIteratorNext(iterator), service != 0 {
+            defer { IOObjectRelease(service) }
+            var parent: io_registry_entry_t = 0
+            if IORegistryEntryGetParentEntry(service, kIOServicePlane, &parent) == KERN_SUCCESS {
+                defer { IOObjectRelease(parent) }
+                let name = IOObjectCopyClass(parent)?.takeRetainedValue() as String? ?? ""
+                if name.contains("DiskImage") || name.contains("HDIX") { continue }
+            }
+            guard let stats = IORegistryEntryCreateCFProperty(service, "Statistics" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any] else { continue }
+            total.received += (stats["Bytes (Read)"] as? NSNumber)?.uint64Value ?? 0
+            total.sent += (stats["Bytes (Write)"] as? NSNumber)?.uint64Value ?? 0
+        }
+        return total
+    }
+
     static func addresses() -> NetworkAddresses {
         var result = NetworkAddresses()
         var list: UnsafeMutablePointer<ifaddrs>?

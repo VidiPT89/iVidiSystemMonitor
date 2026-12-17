@@ -1,10 +1,8 @@
 import SwiftUI
-import Charts
 
 /// One menu bar item per metric, each with its own panel.
-enum MenuMetric: String, CaseIterable, Identifiable {
+enum MenuMetric: CaseIterable {
     case cpu, gpu, memory, disk, network, battery
-    var id: String { rawValue }
     var symbol: String {
         switch self {
         case .cpu: return "cpu"
@@ -27,26 +25,23 @@ enum MenuMetric: String, CaseIterable, Identifiable {
     }
     var color: Color {
         switch self {
-        case .cpu: return Color(red: 0.18, green: 0.76, blue: 0.62)
+        case .cpu, .battery: return mintAccent
         case .memory: return violetAccent
         case .disk: return .orange
-        case .network: return Color(red: 0.26, green: 0.60, blue: 0.94)
+        case .network: return blueAccent
         case .gpu: return pinkAccent
-        case .battery: return Color(red: 0.18, green: 0.76, blue: 0.62)
         }
     }
     @MainActor func value(_ s: Snapshot) -> String {
         switch self {
         case .cpu: return s.cpuAvailable ? Display.percent(s.cpu) : "…"
         case .memory: return s.memoryAvailable ? Display.percent(s.memoryFraction) : "…"
-        case .disk: return s.volumes.first.map { Display.percent($0.fraction) } ?? "…"
+        case .disk: return s.mainVolume.map { Display.percent($0.fraction) } ?? "…"
         case .network: return Display.rate(s.download)
         case .gpu: return s.gpu.map { Display.percent($0.utilization) } ?? "…"
         case .battery: return s.battery.map(Display.percent) ?? "AC"
         }
     }
-    /// The widest text this metric can show, so its menu bar item keeps one width
-    /// and does not push the items beside it when the number grows ("5%" to "100%").
     /// Metrics with two readings show them stacked in one item: upload above, download below.
     @MainActor func menuBarLines(_ s: Snapshot) -> [(symbol: String, value: String)]? {
         switch self {
@@ -54,6 +49,10 @@ enum MenuMetric: String, CaseIterable, Identifiable {
         default: return nil
         }
     }
+    /// Read by VoiceOver before the value.
+    @MainActor func name(_ p: Preferences) -> String { self == .cpu ? "CPU" : self == .gpu ? "GPU" : section.title(p) }
+    /// The widest text this metric can show, so its menu bar item keeps one width
+    /// and does not push the items beside it when the number grows ("5%" to "100%").
     var widestValue: String {
         switch self {
         case .network: return Display.number(888.8, digits: 1) + " MB/s"
@@ -70,11 +69,11 @@ enum MenuBarIcon {
     /// drawing when its text changes.
     /// `reserve` is the widest value the item can show: the label always takes its width,
     /// with the value aligned to the right, so the item never changes size.
-    @MainActor static func image(symbol: String, value: String, reserve: String = "") -> NSImage {
-        let key = symbol + "|" + value + "|" + reserve
+    @MainActor static func image(symbol: String, value: String, reserve: String = "", name: String = "iVidiSystemMonitor") -> NSImage {
+        let key = [name, symbol, value, reserve].joined(separator: "|")
         if let hit = cache[key] { return hit }
         if cache.count > 400 { cache.removeAll() }
-        let image = render(symbol: symbol, value: value, reserve: reserve)
+        let image = render(symbol: symbol, value: value, reserve: reserve, name: name)
         cache[key] = image
         return image
     }
@@ -84,8 +83,8 @@ enum MenuBarIcon {
     private static func valueFont(size: CGFloat) -> Font { .system(size: size, weight: weight).monospacedDigit() }
 
     /// Two readings stacked in one item, each right-aligned in the width of `reserve`.
-    @MainActor static func image(lines: [(symbol: String, value: String)], reserve: String) -> NSImage {
-        let key = lines.map { $0.symbol + "|" + $0.value }.joined(separator: "||") + "|" + reserve
+    @MainActor static func image(lines: [(symbol: String, value: String)], reserve: String, name: String = "") -> NSImage {
+        let key = name + "|" + lines.map { $0.symbol + "|" + $0.value }.joined(separator: "||") + "|" + reserve
         if let hit = cache[key] { return hit }
         if cache.count > 400 { cache.removeAll() }
         let label = VStack(alignment: .trailing, spacing: -1) {
@@ -102,7 +101,7 @@ enum MenuBarIcon {
         .font(valueFont(size: 9))
         .foregroundStyle(.black)
         .frame(height: 22)
-        let image = finish(label, fallback: lines.first?.symbol ?? "network", description: lines.map(\.value).joined(separator: ", "))
+        let image = finish(label, fallback: lines.first?.symbol ?? "network", description: name + " " + zip(["↑", "↓"], lines).map { $0 + " " + $1.value }.joined(separator: ", "))
         cache[key] = image
         return image
     }
@@ -116,7 +115,7 @@ enum MenuBarIcon {
         return image
     }
 
-    @MainActor private static func render(symbol: String, value: String, reserve: String) -> NSImage {
+    @MainActor private static func render(symbol: String, value: String, reserve: String, name: String) -> NSImage {
         // A tight gap keeps every item narrow, so all of them fit in the menu bar.
         let label = HStack(spacing: 2) {
             Image(systemName: symbol).font(.system(size: 11, weight: weight))
@@ -130,7 +129,7 @@ enum MenuBarIcon {
         }
         .foregroundStyle(.black)
         .frame(height: 18)
-        return finish(label, fallback: symbol, description: value.isEmpty ? "iVidiSystemMonitor" : value)
+        return finish(label, fallback: symbol, description: value.isEmpty ? name : name + " " + value)
     }
 }
 
@@ -194,6 +193,7 @@ struct MetricPanel: View {
                     CleanerOrb(fraction: s.memoryFraction, size: 72)
                     VStack(alignment: .leading, spacing: 6) {
                         row(p.t("Em uso", "In use"), Display.bytes(s.memoryUsed))
+                        if let pressure = s.pressure { row(p.t("Pressão", "Pressure"), pressure.title(p)) }
                         row(p.t("Reservada", "Wired"), Display.bytes(s.memoryWired))
                         row(p.t("Comprimida", "Compressed"), Display.bytes(s.memoryCompressed))
                         row("Swap", Display.bytes(s.swapUsed))
@@ -218,9 +218,11 @@ struct MetricPanel: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack { Text(disk.name).font(.subheadline.weight(.semibold)); Spacer(); Text(Display.percent(disk.fraction)).monospacedDigit() }
                         ProgressView(value: disk.fraction).tint(metric.color)
-                        Text(Display.bytes(disk.free) + p.t(" disponíveis de ", " available of ") + Display.bytes(disk.total)).font(.caption).foregroundStyle(.secondary)
+                        Text(Display.storage(disk.free) + p.t(" disponíveis de ", " available of ") + Display.storage(disk.total)).font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                row(p.t("Leitura", "Read"), Display.storage(s.diskRead) + "/s")
+                row(p.t("Escrita", "Write"), Display.storage(s.diskWrite) + "/s")
             }
         case .network:
             VStack(alignment: .leading, spacing: 12) {
@@ -242,7 +244,7 @@ struct MetricPanel: View {
             VStack(alignment: .leading, spacing: 8) {
                 if let level = s.battery { ProgressView(value: level).tint(metric.color) }
                 row(p.t("Estado", "State"), s.charging ? p.t("A carregar", "Charging") : s.onAC ? p.t("Ligado à corrente", "On power") : p.t("Bateria", "Battery"))
-                if let time = s.batteryTime { row(p.t("Estimativa", "Estimate"), "\(time / 60)h \(time % 60)m") }
+                if let time = s.batteryTime { row(p.t("Estimativa", "Estimate"), Display.minutes(time)) }
                 if let h = m.batteryHealth {
                     if let health = h.health { row(p.t("Saúde", "Health"), Display.percent(health)) }
                     if let cycles = h.cycles { row(p.t("Ciclos", "Cycles"), "\(cycles)") }
@@ -256,8 +258,8 @@ struct MetricPanel: View {
         HStack {
             Button(p.t("Abrir painel", "Open dashboard")) { open(metric.section) }
             Spacer()
-            Button { open(.settings) } label: { Image(systemName: "gearshape") }.help(p.t("Definições", "Settings"))
-            Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }.help(p.t("Sair", "Quit"))
+            Button { open(.settings) } label: { Image(systemName: "gearshape") }.help(p.t("Definições", "Settings")).accessibilityLabel(p.t("Definições", "Settings"))
+            Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }.help(p.t("Sair", "Quit")).accessibilityLabel(p.t("Sair", "Quit"))
         }.buttonStyle(.borderless)
     }
 

@@ -1,5 +1,4 @@
 import SwiftUI
-import Charts
 
 struct Dashboard: View {
     @EnvironmentObject var p: Preferences
@@ -9,9 +8,8 @@ struct Dashboard: View {
     @ObservedObject private var cleaner = MemoryCleaner.shared
     @ObservedObject private var deep = DeepCleaner.shared
     @State private var windowVisible = true
-    private let mint = Color(red: 0.18, green: 0.76, blue: 0.62)
-    private let violet = Color(red: 0.60, green: 0.48, blue: 0.93)
-    private let blue = Color(red: 0.26, green: 0.60, blue: 0.94)
+    // Values change without animation: animating every reading redraws the whole window many times
+    // per second, about 30% of a core instead of 2%. Motion is kept for what the user does.
     var body: some View {
         HStack(spacing: 0) {
             sidebar
@@ -19,7 +17,7 @@ struct Dashboard: View {
         }
         .background(WindowVisibilityReader(visible: $windowVisible))
         .frame(minWidth: 940, minHeight: 680)
-        .tint(mint)
+        .tint(mintAccent)
         .animation(motion ? .spring(response: 0.42, dampingFraction: 0.86) : nil, value: m.selected)
     }
     var content: some View {
@@ -37,6 +35,7 @@ struct Dashboard: View {
                                 if m.selected == .network { network }
                                 if m.selected == .battery { battery }
                                 if m.selected == .apps { AppsSection() }
+                                if m.selected == .history { HistorySection() }
                                 footer
                             }
                         }
@@ -50,7 +49,7 @@ struct Dashboard: View {
         VStack(alignment: .leading, spacing: 26) {
             HStack(spacing: 10) {
                 BrandMark(size: 48)
-                VStack(alignment: .leading, spacing: 3) { Text("iSystem").font(.system(size: 20, weight: .bold)); Text("MONITOR").font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(3).foregroundStyle(.secondary) }
+                VStack(alignment: .leading, spacing: 3) { Text("iVidiSystem").font(.system(size: 19, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8); Text("MONITOR").font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(3).foregroundStyle(.secondary) }
             }.padding(.top, 28).padding(.bottom, 15)
             Text(p.t("O TEU MAC", "YOUR MAC")).font(.system(size: 10, weight: .semibold)).tracking(2).foregroundStyle(.secondary)
             VStack(spacing: 7) {
@@ -58,10 +57,10 @@ struct Dashboard: View {
             }
             Spacer()
             VStack(alignment: .leading, spacing: 7) {
-                Image(systemName: "laptopcomputer").font(.title2).foregroundStyle(mint)
+                Image(systemName: "laptopcomputer").font(.title2).foregroundStyle(mintAccent)
                 Text(m.reader.chip).font(.system(size: 12, weight: .semibold))
                 Text("\(Display.bytes(m.snapshot.memoryTotal)) RAM · macOS \(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)").font(.caption).foregroundStyle(.secondary)
-            }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(mint.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+            }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(mintAccent.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
             nav(.settings)
         }.padding(20).frame(width: 230).background(.ultraThinMaterial)
     }
@@ -70,13 +69,13 @@ struct Dashboard: View {
             HStack(spacing: 12) {
                 Image(systemName: item.icon).frame(width: 18).symbolEffect(.bounce, value: m.selected == item && motion)
                 Text(item.title(p)).lineLimit(1).minimumScaleFactor(0.8); Spacer()
-                if m.selected == item { Circle().fill(mint).frame(width: 5, height: 5).matchedGeometryEffect(id: "dot", in: navSelection) }
+                if m.selected == item { Circle().fill(mintAccent).frame(width: 5, height: 5).matchedGeometryEffect(id: "dot", in: navSelection) }
             }
                 .font(.system(size: 13, weight: m.selected == item ? .semibold : .medium))
                 .padding(.horizontal, 12).padding(.vertical, 12)
-                .foregroundStyle(m.selected == item ? mint : .secondary)
+                .foregroundStyle(m.selected == item ? mintAccent : .secondary)
                 .background {
-                    if m.selected == item { RoundedRectangle(cornerRadius: 10).fill(mint.opacity(0.12)).matchedGeometryEffect(id: "pill", in: navSelection) }
+                    if m.selected == item { RoundedRectangle(cornerRadius: 10).fill(mintAccent.opacity(0.12)).matchedGeometryEffect(id: "pill", in: navSelection) }
                 }
                 .contentShape(Rectangle())
         }.buttonStyle(PressableStyle())
@@ -92,11 +91,9 @@ struct Dashboard: View {
             if m.selected != .settings {
                 Button { m.paused.toggle() } label: {
                     Label(m.paused ? p.t("Em pausa", "Paused") : p.t("Em direto", "Live"), systemImage: m.paused ? "pause.circle.fill" : "dot.radiowaves.left.and.right")
-                        // One pulse per new reading instead of an endless effect that redraws the window constantly.
-                        .symbolEffect(.bounce, options: .nonRepeating, value: motion && !m.paused ? m.history.count : 0)
                         .contentTransition(.symbolEffect(.replace))
-                        .font(.system(size: 11, weight: .semibold)).padding(10).background(mint.opacity(0.1), in: Capsule())
-                }.buttonStyle(PressableStyle()).foregroundStyle(mint).help(p.t("Pausar ou retomar leituras", "Pause or resume readings"))
+                        .font(.system(size: 11, weight: .semibold)).padding(10).background(mintAccent.opacity(0.1), in: Capsule())
+                }.buttonStyle(PressableStyle()).foregroundStyle(mintAccent).help(p.t("Pausar ou retomar leituras", "Pause or resume readings"))
             }
         }
     }
@@ -109,37 +106,38 @@ struct Dashboard: View {
         case .network: return p.t("Tráfego em tempo real e endereços.", "Live traffic and addresses.")
         case .battery: return p.t("Carga, saúde da bateria e temperatura.", "Charge, battery health and temperature.")
         case .apps: return p.t("CPU e memória de cada app, com histórico.", "CPU and memory for every app, with history.")
+        case .history: return p.t("O que se passou no teu Mac nos últimos dias.", "What your Mac has been up to lately.")
         case .settings: return p.t("Idioma, aparência, alertas e acesso web.", "Language, appearance, alerts and web access.")
         }
     }
     var overview: some View {
         VStack(spacing: 18) {
             HStack(spacing: 18) {
-                metric(p.t("PROCESSADOR", "PROCESSOR"), value: m.snapshot.cpuAvailable ? Display.percent(m.snapshot.cpu) : "…", detail: "\(m.snapshot.cores.count) " + p.t("núcleos", "cores"), icon: "cpu", color: mint, series: \.cpu, section: .processor)
-                metric(p.t("MEMÓRIA", "MEMORY"), value: Display.bytes(m.snapshot.memoryUsed), detail: p.t("de ", "of ") + Display.bytes(m.snapshot.memoryTotal), icon: "memorychip", color: violet, series: \.memory, section: .memory)
+                metric(p.t("PROCESSADOR", "PROCESSOR"), value: m.snapshot.cpuAvailable ? Display.percent(m.snapshot.cpu) : "…", detail: "\(m.snapshot.cores.count) " + p.t("núcleos", "cores"), icon: "cpu", color: mintAccent, series: \.cpu, section: .processor)
+                metric(p.t("MEMÓRIA", "MEMORY"), value: Display.bytes(m.snapshot.memoryUsed), detail: p.t("de ", "of ") + Display.bytes(m.snapshot.memoryTotal), icon: "memorychip", color: violetAccent, series: \.memory, section: .memory)
             }.reveal(0)
             quickClean.reveal(1)
             HStack(spacing: 18) {
-                metric(p.t("REDE · DOWNLOAD", "NETWORK · DOWNLOAD"), value: Display.rate(m.snapshot.download), detail: "↑ " + Display.rate(m.snapshot.upload), icon: "network", color: blue, series: \.download, section: .network)
-                card {
+                metric(p.t("REDE · DOWNLOAD", "NETWORK · DOWNLOAD"), value: Display.rate(m.snapshot.download), detail: "↑ " + Display.rate(m.snapshot.upload), icon: "network", color: blueAccent, series: \.download, section: .network)
+                Card {
                     HStack { icon("internaldrive", .orange); Spacer(); arrow(.storage) }
                     Text(p.t("ARMAZENAMENTO", "STORAGE")).font(.system(size: 10, weight: .semibold)).tracking(1.5).foregroundStyle(.secondary)
-                    if let disk = m.snapshot.volumes.first {
-                        Text(Display.bytes(disk.free)).font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
+                    if let disk = m.snapshot.mainVolume {
+                        Text(Display.storage(disk.free)).font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
                         Text(p.t("disponíveis em ", "available on ") + disk.name).font(.caption).foregroundStyle(.secondary)
-                        ProgressView(value: disk.fraction).tint(.orange).padding(.top, 25)
+                        ProgressView(value: disk.fraction).tint(.orange).padding(.top, 3)
                     } else { Text(p.t("A ler volumes…", "Reading volumes…")) }
                 }
             }.reveal(2)
             HStack(spacing: 18) {
-                mini("clock", p.t("TEMPO LIGADO", "UPTIME"), Display.duration(m.snapshot.uptime), mint)
+                mini("clock", p.t("TEMPO LIGADO", "UPTIME"), Display.duration(m.snapshot.uptime), mintAccent)
                 mini("battery.100percent", p.t("ENERGIA", "POWER"), m.snapshot.battery.map(Display.percent) ?? p.t("Corrente", "AC power"), .orange)
-                mini("thermometer.medium", p.t("ESTADO TÉRMICO", "THERMAL STATE"), thermalTitle, blue)
+                mini("thermometer.medium", p.t("ESTADO TÉRMICO", "THERMAL STATE"), thermalTitle, blueAccent)
             }.reveal(3)
         }
     }
     var quickClean: some View {
-        card {
+        Card {
             HStack(spacing: 20) {
                 CleanerOrb(fraction: m.snapshot.memoryFraction, size: 74)
                 VStack(alignment: .leading, spacing: 6) {
@@ -156,11 +154,11 @@ struct Dashboard: View {
         }
     }
     func metric(_ title: String, value: String, detail: String, icon symbol: String, color: Color, series: KeyPath<Sample, Double>, section: Section) -> some View {
-        card {
-            HStack { icon(symbol, color); Spacer(); arrow(section) }
+        Card {
+            HStack { icon(symbol, color); Spacer(); if m.selected != section { arrow(section) } }
             Text(title).font(.system(size: 10, weight: .semibold)).tracking(1.5).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline) {
-                Text(value).font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit().contentTransition(.numericText()).animation(motion ? .easeInOut(duration: 0.35) : nil, value: value)
+                Text(value).font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
                 Spacer()
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
@@ -168,20 +166,14 @@ struct Dashboard: View {
         }
     }
     func arrow(_ section: Section) -> some View {
-        Button { m.selected = section } label: { Image(systemName: "arrow.up.right").foregroundStyle(.secondary) }.buttonStyle(PressableStyle()).help(section.title(p))
+        Button { m.selected = section } label: { Image(systemName: "arrow.up.right").foregroundStyle(.secondary) }.buttonStyle(PressableStyle()).help(section.title(p)).accessibilityLabel(section.title(p))
     }
     func icon(_ name: String, _ color: Color) -> some View {
         Image(systemName: name).font(.system(size: 17)).foregroundStyle(color).frame(width: 38, height: 38).background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 11))
             .symbolEffect(.bounce, options: .nonRepeating, value: motion ? m.selected : .overview)
     }
-    func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 13, content: content).padding(22).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.06)))
-            .hoverLift()
-    }
     func mini(_ symbol: String, _ title: String, _ value: String, _ color: Color) -> some View {
-        card { Image(systemName: symbol).foregroundStyle(color); Text(title).font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.secondary); Text(value).font(.system(size: 16, weight: .semibold, design: .rounded)).monospacedDigit() }
+        Card { Image(systemName: symbol).foregroundStyle(color); Text(title).font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.secondary); Text(value).font(.system(size: 16, weight: .semibold, design: .rounded)).monospacedDigit() }
     }
     func graph(_ key: KeyPath<Sample, Double>, color: Color, height: CGFloat = 180, percent: Bool = true) -> some View {
         let values = m.history.map { $0[keyPath: key] }
@@ -191,12 +183,12 @@ struct Dashboard: View {
     }
     var processor: some View {
         VStack(spacing: 18) {
-            metric(p.t("UTILIZAÇÃO TOTAL", "TOTAL UTILIZATION"), value: Display.percent(m.snapshot.cpu), detail: m.reader.chip, icon: "cpu", color: mint, series: \.cpu, section: .processor).reveal(0)
-            card {
+            metric(p.t("UTILIZAÇÃO TOTAL", "TOTAL UTILIZATION"), value: Display.percent(m.snapshot.cpu), detail: m.reader.chip, icon: "cpu", color: mintAccent, series: \.cpu, section: .processor).reveal(0)
+            Card {
                 Text(p.t("Por núcleo", "Per core")).font(.headline)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))], spacing: 18) {
                     ForEach(Array(m.snapshot.cores.enumerated()), id: \.offset) { index, value in
-                        VStack(spacing: 9) { Text("\(index + 1)").foregroundStyle(.secondary); ProgressView(value: value).tint(mint).animation(motion ? .easeInOut(duration: 0.4) : nil, value: value); Text(Display.percent(value)).monospacedDigit().contentTransition(.numericText()).animation(motion ? .easeInOut : nil, value: value) }.font(.caption).padding(10)
+                        VStack(spacing: 9) { Text("\(index + 1)").foregroundStyle(.secondary); ProgressView(value: value).tint(mintAccent); Text(Display.percent(value)).monospacedDigit() }.font(.caption).padding(10)
                             .reveal(index)
                     }
                 }
@@ -207,14 +199,15 @@ struct Dashboard: View {
     }
     var memory: some View {
         VStack(spacing: 18) {
-            metric(p.t("MEMÓRIA EM UTILIZAÇÃO", "MEMORY IN USE"), value: Display.bytes(m.snapshot.memoryUsed), detail: Display.bytes(m.snapshot.memoryTotal) + " RAM", icon: "memorychip", color: violet, series: \.memory, section: .memory).reveal(0)
+            metric(p.t("MEMÓRIA EM UTILIZAÇÃO", "MEMORY IN USE"), value: Display.bytes(m.snapshot.memoryUsed), detail: Display.bytes(m.snapshot.memoryTotal) + " RAM", icon: "memorychip", color: violetAccent, series: \.memory, section: .memory).reveal(0)
             HStack(spacing: 18) {
-                mini("lock", p.t("RESERVADA", "WIRED"), Display.bytes(m.snapshot.memoryWired), violet)
-                mini("archivebox", p.t("COMPRIMIDA", "COMPRESSED"), Display.bytes(m.snapshot.memoryCompressed), violet)
+                mini("lock", p.t("RESERVADA", "WIRED"), Display.bytes(m.snapshot.memoryWired), violetAccent)
+                mini("archivebox", p.t("COMPRIMIDA", "COMPRESSED"), Display.bytes(m.snapshot.memoryCompressed), violetAccent)
+                if let pressure = m.snapshot.pressure { mini("gauge.with.needle", p.t("PRESSÃO", "PRESSURE"), pressure.title(p), pressure == .normal ? mintAccent : .orange) }
                 mini("arrow.left.arrow.right", "SWAP", Display.bytes(m.snapshot.swapUsed), .orange)
             }.reveal(1)
             MemoryBreakdown().reveal(1)
-            card {
+            Card {
                 HStack(spacing: 24) {
                     CleanerOrb(fraction: m.snapshot.memoryFraction, size: 120)
                     VStack(alignment: .leading, spacing: 10) {
@@ -233,7 +226,7 @@ struct Dashboard: View {
                 }
             }.reveal(2)
             if deep.visible {
-                card { DeepCleanView() }
+                Card { DeepCleanView() }
                     .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity))
             }
             TopAppsCard(sort: .memory).reveal(3)
@@ -243,21 +236,22 @@ struct Dashboard: View {
         VStack(spacing: 18) {
             if m.snapshot.volumes.isEmpty { Text(p.t("Sem volumes disponíveis.", "No volumes available.")) }
             ForEach(Array(m.snapshot.volumes.enumerated()), id: \.element.id) { index, disk in
-                card {
+                Card {
                     HStack { icon(disk.ejectable ? "externaldrive" : "internaldrive", .orange); Text(disk.name).font(.headline); if disk.ejectable { EjectButton(volume: disk) }; Spacer(); Text(Display.percent(disk.fraction)).font(.title2).monospacedDigit() }
                     ProgressView(value: disk.fraction).tint(.orange)
-                    HStack { Text(Display.bytes(disk.used) + p.t(" utilizados", " used")); Spacer(); Text(Display.bytes(disk.free) + p.t(" disponíveis", " available")) }.font(.caption).foregroundStyle(.secondary)
-                    Text(p.t("Capacidade: ", "Capacity: ") + Display.bytes(disk.total)).font(.caption).foregroundStyle(.secondary)
+                    HStack { Text(Display.storage(disk.used) + p.t(" utilizados", " used")); Spacer(); Text(Display.storage(disk.free) + p.t(" disponíveis", " available")) }.font(.caption).foregroundStyle(.secondary)
+                    Text(p.t("Capacidade: ", "Capacity: ") + Display.storage(disk.total)).font(.caption).foregroundStyle(.secondary)
                 }.reveal(index)
             }
             Text(p.t("Volumes APFS podem partilhar espaço livre. As capacidades não devem ser somadas.", "APFS volumes may share free space. Their capacities should not be added together.")).font(.caption).foregroundStyle(.secondary)
+            DiskActivityCard().reveal(1)
             LargeFilesCard().reveal(2)
         }
     }
     var network: some View {
         VStack(spacing: 18) {
-            card { Text("DOWNLOAD").font(.caption).foregroundStyle(.secondary); Text(Display.rate(m.snapshot.download)).font(.system(size: 38, weight: .semibold, design: .rounded)).monospacedDigit(); graph(\.download, color: blue, percent: false) }.reveal(0)
-            card { Text("UPLOAD").font(.caption).foregroundStyle(.secondary); Text(Display.rate(m.snapshot.upload)).font(.system(size: 28, weight: .semibold, design: .rounded)).monospacedDigit(); graph(\.upload, color: violet, height: 90, percent: false) }.reveal(1)
+            Card { Text("DOWNLOAD").font(.caption).foregroundStyle(.secondary); Text(Display.rate(m.snapshot.download)).font(.system(size: 38, weight: .semibold, design: .rounded)).monospacedDigit(); graph(\.download, color: blueAccent, percent: false) }.reveal(0)
+            Card { Text("UPLOAD").font(.caption).foregroundStyle(.secondary); Text(Display.rate(m.snapshot.upload)).font(.system(size: 28, weight: .semibold, design: .rounded)).monospacedDigit(); graph(\.upload, color: violetAccent, height: 90, percent: false) }.reveal(1)
             Text(p.t("Interfaces físicas: ", "Physical interfaces: ") + (m.snapshot.interfaces.isEmpty ? p.t("nenhuma ativa", "none active") : m.snapshot.interfaces.joined(separator: ", "))).font(.caption).foregroundStyle(.secondary)
             Text(p.t("Tráfego da rede local e da Internet. Não é um teste da velocidade contratada.", "Local network and Internet traffic. This is not a broadband speed test.")).font(.caption).foregroundStyle(.secondary)
             AddressesCard().reveal(2)
@@ -270,12 +264,12 @@ struct Dashboard: View {
         VStack(spacing: 18) { batteryNow; BatteryHealthCard().reveal(1) }
     }
     var batteryNow: some View {
-        card {
-            icon("battery.100percent", mint)
+        Card {
+            icon("battery.100percent", mintAccent)
             Text(m.snapshot.battery.map(Display.percent) ?? p.t("Alimentação externa", "External power")).font(.system(size: 54, weight: .semibold, design: .rounded)).monospacedDigit()
-            if let level = m.snapshot.battery { ProgressView(value: level).tint(mint) }
+            if let level = m.snapshot.battery { ProgressView(value: level).tint(mintAccent) }
             Text(m.snapshot.charging ? p.t("A carregar", "Charging") : m.snapshot.onAC ? p.t("Ligado à corrente", "Connected to power") : p.t("A utilizar bateria", "Running on battery")).foregroundStyle(.secondary)
-            if let time = m.snapshot.batteryTime { Text(p.t("Estimativa: ", "Estimate: ") + "\(time) min").font(.caption) }
+            if let time = m.snapshot.batteryTime { Text(p.t("Estimativa: ", "Estimate: ") + Display.minutes(time)).font(.caption) }
             Divider()
             LabeledContent(p.t("Estado térmico", "Thermal state"), value: thermalTitle)
             LabeledContent(p.t("Tempo ligado", "Uptime"), value: Display.duration(m.snapshot.uptime))
@@ -283,14 +277,14 @@ struct Dashboard: View {
     }
     var settings: some View {
         VStack(spacing: 18) {
-            card {
+            Card {
                 Text(p.t("À tua maneira", "Make it yours")).font(.headline)
                 Picker(p.t("Idioma", "Language"), selection: $p.language) { Text("Português (Portugal)").tag("pt-PT"); Text("English").tag("en") }.pickerStyle(.menu)
                 Picker(p.t("Aparência", "Appearance"), selection: $p.appearance) { Text(p.t("Sistema", "System")).tag("system"); Text(p.t("Claro", "Light")).tag("light"); Text(p.t("Escuro", "Dark")).tag("dark") }.pickerStyle(.segmented)
                 Toggle(p.t("Reduzir movimento", "Reduce motion"), isOn: $p.reduceMotion)
             }.reveal(0)
             StartupCard().reveal(0)
-            card {
+            Card {
                 Text(p.t("Limpeza de memória", "Memory cleanup")).font(.headline)
                 Toggle(p.t("Pedir confirmação nos botões", "Ask for confirmation on buttons"), isOn: $p.confirmBeforeCleaning)
                 Toggle(p.t("Atalho global ", "Global shortcut ") + GlobalHotKey.label, isOn: $p.globalShortcut)
@@ -306,20 +300,21 @@ struct Dashboard: View {
                     Text(p.t("Nunca pede password: a app reserva memória por instantes para o macOS libertar cache e comprimir memória parada, e devolve-a logo. Demora um ou dois segundos e nunca usa mais de metade da RAM.", "Never asks for a password: the app briefly reserves memory so macOS releases cache and compresses idle memory, then hands it straight back. It takes a second or two and never uses more than half of the RAM.")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }.reveal(1)
-            card {
+            Card {
                 Text(p.t("Barra de menus e atualização", "Menu bar and refresh")).font(.headline)
                 Toggle(p.t("Mostrar CPU", "Show CPU"), isOn: $p.showCPU)
                 Toggle(p.t("Mostrar memória", "Show memory"), isOn: $p.showMemory)
                 Toggle(p.t("Mostrar disco", "Show disk"), isOn: $p.showDisk)
-                Toggle(p.t("Mostrar download", "Show download"), isOn: $p.showNetwork)
-                Toggle(p.t("Mostrar GPU", "Show GPU"), isOn: $p.showGPU)
-                Toggle(p.t("Mostrar bateria", "Show battery"), isOn: $p.showBattery)
+                Toggle(p.t("Mostrar rede", "Show network"), isOn: $p.showNetwork)
+                if SystemInfo.hasGPU { Toggle(p.t("Mostrar GPU", "Show GPU"), isOn: $p.showGPU) }
+                if SystemInfo.hasBattery { Toggle(p.t("Mostrar bateria", "Show battery"), isOn: $p.showBattery) }
                 Picker(p.t("Atualizar a cada", "Refresh every"), selection: $p.interval) { Text("1 s").tag(1.0); Text("2 s").tag(2.0); Text("5 s").tag(5.0) }
             }.reveal(2)
             AlertsSettingsCard().reveal(3)
+            HistorySettingsCard().reveal(3)
             WebAccessCard().reveal(3)
             ExportCard().reveal(3)
-            card {
+            Card {
                 HStack { BrandMark(size: 60); VStack(alignment: .leading, spacing: 5) { Text("iVidiSystemMonitor").font(.headline); Text(p.t("Versão ", "Version ") + AppPresence.version).font(.caption).foregroundStyle(.secondary) } }
                 Text("Developed by David Arsénio Martins").font(.system(size: 13, weight: .medium))
                 HStack(spacing: 20) { Link("ividi.dev ↗", destination: URL(string: "https://ividi.dev/")!); Link("GitHub ↗", destination: URL(string: "https://github.com/VidiPT89/")!) }.font(.caption)
@@ -328,7 +323,7 @@ struct Dashboard: View {
         }.toggleStyle(.switch)
     }
     var footer: some View {
-        HStack { Image(systemName: "lock.shield"); Text(p.t("Só no teu Mac", "Only on your Mac")); Spacer(); Text(p.t("Histórico de 5 min · ", "5 min history · ") + "\(Int(p.interval)) s") }.font(.system(size: 10)).foregroundStyle(.tertiary)
+        HStack { Image(systemName: "lock.shield"); Text(p.t("Só no teu Mac", "Only on your Mac")); Spacer(); Text(p.t("Atualização a cada ", "Refreshes every ") + "\(Int(p.interval)) s") }.font(.system(size: 10)).foregroundStyle(.tertiary)
     }
 }
 

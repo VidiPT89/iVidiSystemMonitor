@@ -17,13 +17,8 @@ enum PressureCleaner {
     struct VM { var free: Double; var cache: Double; var compressions: UInt64 }
 
     static func stats() -> VM? {
-        var vm = vm_statistics64_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
-        let result = withUnsafeMutablePointer(to: &vm) { ptr in
-            ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count) }
-        }
-        guard result == KERN_SUCCESS else { return nil }
-        let page = Double(vm_kernel_page_size)
+        guard let vm = MemoryStats.read() else { return nil }
+        let page = Double(MemoryStats.pageSize)
         return VM(free: Double(vm.free_count) * page,
                   cache: Double(vm.external_page_count + vm.purgeable_count) * page,
                   compressions: vm.compressions)
@@ -40,10 +35,9 @@ enum PressureCleaner {
         Double(compressedPages) * pageSize > 512 * 1_048_576
     }
 
-    @discardableResult
     static func run(timeLimit: TimeInterval = 12) -> Bool {
         guard let start = stats() else { return false }
-        let page = Double(vm_kernel_page_size)
+        let page = Double(MemoryStats.pageSize)
         let goal = target(free: start.free, cache: start.cache, physical: Double(ProcessInfo.processInfo.physicalMemory))
         let chunk = 128 * 1_048_576
         var blocks: [UnsafeMutableRawPointer] = []
@@ -55,7 +49,7 @@ enum PressureCleaner {
             blocks.append(block)
             // Touch one byte per page so the memory is really committed.
             var offset = 0
-            let stride = Int(vm_kernel_page_size)
+            let stride = MemoryStats.pageSize
             while offset < chunk { block.storeBytes(of: 1, toByteOffset: offset, as: UInt8.self); offset += stride }
             reserved += Double(chunk)
             if let now = stats(), shouldStop(compressedPages: now.compressions &- start.compressions, pageSize: page) { break }

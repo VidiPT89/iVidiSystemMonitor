@@ -3,7 +3,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 swift build -c release
 BIN=$(swift build -c release --show-bin-path)
-APP="$PWD/build/iVidiSystemMonitor.app"
+# OUTPUT_DIR builds elsewhere, for example while the copy in build/ is running.
+APP="${OUTPUT_DIR:-$PWD/build}/iVidiSystemMonitor.app"
+# A fresh copy: overwriting the files of a running app can make macOS stop it.
+rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/iVidiSystemMonitor" "$APP/Contents/MacOS/iVidiSystemMonitor"
 for bundle in "$BIN"/*.bundle; do

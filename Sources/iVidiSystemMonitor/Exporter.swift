@@ -11,6 +11,15 @@ enum CSVExporter {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    static func minutes(_ points: [HistoryPoint]) -> String {
+        let formatter = ISO8601DateFormatter()
+        var lines = ["time,cpu_percent,memory_percent,gpu_percent,download_bytes_per_s,upload_bytes_per_s,busiest_app"]
+        for p in points {
+            lines.append([formatter.string(from: p.date), pct(p.cpu), pct(p.mem), pct(p.gpu), String(Int(p.down)), String(Int(p.up)), field(p.app ?? "")].joined(separator: ","))
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
     static func apps(_ apps: [AppUsage]) -> String {
         var lines = ["app,bundle_id,cpu_percent_of_one_core,memory_bytes"]
         for a in apps { lines.append([field(a.name), field(a.id), pct(a.cpu), String(Int(a.memory))].joined(separator: ",")) }
@@ -32,7 +41,7 @@ enum CSVExporter {
         panel.nameFieldStringValue = name
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? text.write(to: url, atomically: true, encoding: .utf8)
+        do { try text.write(to: url, atomically: true, encoding: .utf8) } catch { NSAlert(error: error).runModal() }
     }
 }
 
@@ -40,7 +49,6 @@ struct LargeFile: Identifiable, Hashable {
     var id: URL { url }
     let url: URL
     let size: Double
-    let modified: Date?
 }
 
 /// Finds large files in the user's folders. Library and hidden files are skipped,
@@ -51,6 +59,8 @@ struct LargeFile: Identifiable, Hashable {
     @Published private(set) var scanned = 0
     @Published private(set) var files: [LargeFile] = []
     @Published private(set) var finished = false
+    /// Name of the last file that could not be moved to the Trash.
+    @Published private(set) var trashFailed: String?
     private var task: Task<Void, Never>?
 
     /// Folder the user granted in the sandbox; kept open while its results are listed so Trash works.
@@ -73,11 +83,11 @@ struct LargeFile: Identifiable, Hashable {
 
     func scan(minimum: Double, root: URL? = nil) {
         guard !scanning else { return }
-        scanning = true; finished = false; scanned = 0; files = []
+        scanning = true; finished = false; scanned = 0; files = []; trashFailed = nil
         let home = root ?? FileManager.default.homeDirectoryForCurrentUser
         let pickedRoot = root != nil
         task = Task.detached(priority: .utility) {
-            let keys: [URLResourceKey] = [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileSizeKey, .contentModificationDateKey]
+            let keys: [URLResourceKey] = [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileSizeKey]
             var found: [LargeFile] = []
             var count = 0
             let roots = ((try? FileManager.default.contentsOfDirectory(at: home, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [])
@@ -92,7 +102,7 @@ struct LargeFile: Identifiable, Hashable {
                     count += 1
                     guard let v = try? url.resourceValues(forKeys: Set(keys)), v.isRegularFile == true else { continue }
                     let size = Double(v.totalFileAllocatedSize ?? v.fileSize ?? 0)
-                    if size >= minimum { found.append(LargeFile(url: url, size: size, modified: v.contentModificationDate)) }
+                    if size >= minimum { found.append(LargeFile(url: url, size: size)) }
                     if count % 2000 == 0 { let c = count; await MainActor.run { self.scanned = c } }
                 }
             }
@@ -105,7 +115,8 @@ struct LargeFile: Identifiable, Hashable {
     func cancel() { task?.cancel() }
 
     func trash(_ file: LargeFile) {
-        guard (try? FileManager.default.trashItem(at: file.url, resultingItemURL: nil)) != nil else { return }
+        guard (try? FileManager.default.trashItem(at: file.url, resultingItemURL: nil)) != nil else { trashFailed = file.url.lastPathComponent; return }
+        trashFailed = nil
         files.removeAll { $0.url == file.url }
     }
 }

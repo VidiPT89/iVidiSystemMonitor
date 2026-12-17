@@ -44,10 +44,10 @@ private let log = Logger(subsystem: "dev.ividi.iSystemMonitor", category: "clean
         let remember = shouldRemember
         if remember { configuring = true; setupFailed = false }
         let quiet = passwordless
-        let before = MemoryStats.reclaimableBytes()
+        let before = MemoryStats.freeBytes()
         DispatchQueue.global(qos: .userInitiated).async {
             let outcome = Self.performPurge(quiet: quiet, remember: remember)
-            let after = MemoryStats.reclaimableBytes()
+            let after = MemoryStats.freeBytes()
             DispatchQueue.main.async {
                 switch outcome {
                 case .success: self.finish(.success(freed: MemoryStats.freed(before: before, after: after)))
@@ -155,16 +155,22 @@ private let log = Logger(subsystem: "dev.ividi.iSystemMonitor", category: "clean
 }
 
 enum MemoryStats {
-    /// Free pages, which grow when purge drops the file cache.
-    static func reclaimableBytes() -> Double {
+    static let pageSize: Int = {
+        var size: vm_size_t = 0
+        return host_page_size(mach_host_self(), &size) == KERN_SUCCESS ? Int(size) : Int(getpagesize())
+    }()
+
+    static func read() -> vm_statistics64_data_t? {
         var vm = vm_statistics64_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
         let result = withUnsafeMutablePointer(to: &vm) { ptr in
             ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count) }
         }
-        guard result == KERN_SUCCESS else { return 0 }
-        return Double(vm.free_count) * Double(vm_kernel_page_size)
+        return result == KERN_SUCCESS ? vm : nil
     }
+
+    /// Free pages, which grow when purge drops the file cache.
+    static func freeBytes() -> Double { read().map { Double($0.free_count) * Double(pageSize) } ?? 0 }
 
     static func freed(before: Double, after: Double) -> Double { max(0, after - before) }
 }

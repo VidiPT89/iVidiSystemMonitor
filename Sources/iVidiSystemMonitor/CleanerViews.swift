@@ -6,6 +6,7 @@ let pinkAccent = Color(red: 0.93, green: 0.42, blue: 0.78)
 /// Animated memory ring: shows memory in use, spins while cleaning, bursts on success.
 struct CleanerOrb: View {
     @ObservedObject var cleaner = MemoryCleaner.shared
+    @EnvironmentObject var p: Preferences
     var fraction: Double
     var size: CGFloat = 120
     @Environment(\.motion) private var motion
@@ -22,7 +23,7 @@ struct CleanerOrb: View {
             Circle().trim(from: 0, to: max(0.02, fraction))
                 .stroke(AngularGradient(colors: [violetAccent, pinkAccent, violetAccent], center: .center), style: StrokeStyle(lineWidth: size * 0.075, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(motion ? .spring(response: 0.9, dampingFraction: 0.8) : nil, value: fraction)
+                .animation(motion && cleaner.phase != .idle ? .spring(response: 0.9, dampingFraction: 0.8) : nil, value: fraction)
             if cleaner.running {
                 Circle().trim(from: 0, to: 0.28)
                     .stroke(AngularGradient(colors: [.clear, .white.opacity(0.9)], center: .center), style: StrokeStyle(lineWidth: size * 0.075, lineCap: .round))
@@ -41,7 +42,7 @@ struct CleanerOrb: View {
         .frame(width: size, height: size)
         .onChange(of: cleaner.phase) { _, phase in react(to: phase) }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("\(Int(fraction * 100))%"))
+        .accessibilityLabel(p.t("Memória ", "Memory ") + Display.percent(fraction))
     }
 
     private var isSuccess: Bool { if case .success = cleaner.phase { return true } else { return false } }
@@ -60,11 +61,9 @@ struct CleanerOrb: View {
                 .transition(.scale.combined(with: .opacity))
         case .idle:
             Text("\(Int((fraction * 100).rounded()))%").font(.system(size: size * 0.22, weight: .bold, design: .rounded)).monospacedDigit()
-                .contentTransition(.numericText()).animation(motion ? .easeInOut : nil, value: Int(fraction * 100))
                 .transition(.scale.combined(with: .opacity))
         }
     }
-
 
     private func react(to phase: MemoryCleaner.Phase) {
         guard motion else { return }
@@ -102,7 +101,7 @@ struct CleanButton: View {
                 Button { confirming = false; cleaner.clean() } label: {
                     Label(p.t("Confirmar", "Confirm"), systemImage: "checkmark").frame(maxWidth: fullWidth ? .infinity : nil)
                 }.buttonStyle(.borderedProminent).tint(violetAccent)
-                Button { confirming = false } label: { Image(systemName: "xmark") }.buttonStyle(.bordered).help(p.t("Cancelar", "Cancel"))
+                Button { confirming = false } label: { Image(systemName: "xmark") }.buttonStyle(.bordered).help(p.t("Cancelar", "Cancel")).accessibilityLabel(p.t("Cancelar", "Cancel"))
             } else {
                 Button(action: start) {
                     Label(title, systemImage: symbol).frame(maxWidth: fullWidth ? .infinity : nil)
@@ -205,7 +204,7 @@ struct DeepCleanView: View {
             HStack {
                 Label(p.t("Limpeza profunda", "Deep clean"), systemImage: "wand.and.stars").font(.headline).foregroundStyle(violetAccent)
                 Spacer()
-                if !deep.running { Button { deep.dismiss() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(PressableStyle()).help(p.t("Fechar", "Close")) }
+                if !deep.running { Button { deep.dismiss() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(PressableStyle()).help(p.t("Fechar", "Close")).accessibilityLabel(p.t("Fechar", "Close")) }
             }
             ForEach(DeepCleaner.Step.allCases) { step in
                 HStack(spacing: 12) {

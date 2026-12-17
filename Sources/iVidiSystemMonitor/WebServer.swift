@@ -15,29 +15,38 @@ final class WebServer: @unchecked Sendable {
     private var appsPayload = Data("[]".utf8)
     private var key = ""
     private var allowed: Set<String> = []
-    private(set) var running = false
+
+    enum Status: Equatable { case off, starting, running, failed(String) }
+    /// Called on the server's queue whenever the status changes.
+    var onStatus: (@Sendable (Status) -> Void)?
 
     struct Config: Equatable { var enabled: Bool; var lan: Bool; var port: Int; var key: String; var allowed: String }
     private var config: Config?
 
     func apply(_ config: Config) {
         lock.lock()
-        let changed = config != self.config
+        let old = self.config
         self.config = config
         key = config.key
         allowed = Set(config.allowed.split(whereSeparator: { $0 == "," || $0 == " " || $0 == "\n" }).map(String.init))
         lock.unlock()
-        guard changed else { return }
+        // A new key or address list takes effect on the next request, without restarting.
+        guard old?.enabled != config.enabled || old?.lan != config.lan || old?.port != config.port else { return }
         stop()
-        if config.enabled { start(config) }
+        if config.enabled { start(config) } else { report(.off) }
     }
 
     func update(metrics: Data, apps: Data) {
         lock.lock(); payload = metrics; appsPayload = apps; lock.unlock()
     }
 
-    private func start(_ config: Config) {
-        guard let port = NWEndpoint.Port(rawValue: UInt16(clamping: config.port)), config.port > 1023 else { return }
+    static func validPort(_ port: Int) -> Bool { (1024...65535).contains(port) }
+
+    private func report(_ status: Status) { onStatus?(status) }
+
+    private func start(_ config: Config, attempt: Int = 1) {
+        guard Self.validPort(config.port), let port = NWEndpoint.Port(rawValue: UInt16(config.port)) else { report(.failed("port")); return }
+        report(.starting)
         let parameters = NWParameters.tcp
         parameters.allowLocalEndpointReuse = true
         // With a required local endpoint the port must not be passed again, or NWListener fails with EINVAL.
@@ -48,27 +57,57 @@ final class WebServer: @unchecked Sendable {
             parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: port)
             made = try? NWListener(using: parameters)
         }
-        guard let listener = made else { webLog.error("web server could not start on port \(config.port, privacy: .public)"); return }
-        listener.stateUpdateHandler = { state in if case .failed(let error) = state { webLog.error("web server failed: \(String(describing: error), privacy: .public)") } }
+        guard let listener = made else { webLog.error("web server could not start on port \(config.port, privacy: .public)"); report(.failed("start")); return }
+        listener.stateUpdateHandler = { [weak self, weak listener] state in
+            guard let self else { return }
+            // Ignore late news from a listener that was already replaced.
+            lock.lock(); let current = listener != nil && self.listener === listener; lock.unlock()
+            guard current else { return }
+            switch state {
+            case .ready: report(.running)
+            case .waiting(let error), .failed(let error):
+                webLog.error("web server failed: \(String(describing: error), privacy: .public)")
+                guard case .posix(.EADDRINUSE) = error else { report(.failed("start")); return }
+                guard attempt < 5 else { report(.failed("busy")); return }
+                // Our own previous listener may still be closing, for example after switching to the local network.
+                queue.asyncAfter(deadline: .now() + 0.3) { [weak self, weak listener] in
+                    guard let self else { return }
+                    lock.lock(); let same = listener != nil && self.listener === listener; lock.unlock()
+                    guard same else { return }
+                    stop()
+                    start(config, attempt: attempt + 1)
+                }
+            default: break
+            }
+        }
         listener.newConnectionHandler = { [weak self] connection in self?.handle(connection) }
+        lock.lock(); self.listener = listener; lock.unlock()
         listener.start(queue: queue)
-        lock.lock(); self.listener = listener; running = true; lock.unlock()
     }
 
     private func stop() {
-        lock.lock(); listener?.cancel(); listener = nil; running = false; lock.unlock()
+        lock.lock(); listener?.cancel(); listener = nil; lock.unlock()
     }
 
     private func handle(_ connection: NWConnection) {
         connection.start(queue: queue)
         if case let .hostPort(host, _) = connection.endpoint {
             lock.lock(); let list = allowed; lock.unlock()
-            let address = "\(host)".split(separator: "%").first.map(String.init) ?? "\(host)"
-            if !WebAuth.ipAllowed(address, allowed: list) { respond(connection, status: "403 Forbidden", type: "text/plain", body: Data("Forbidden".utf8)); return }
+            if !WebAuth.ipAllowed(WebAuth.plainAddress("\(host)"), allowed: list) { respond(connection, status: "403 Forbidden", type: "text/plain", body: Data("Forbidden".utf8)); return }
         }
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] data, _, _, _ in
-            guard let self, let data, let request = String(data: data, encoding: .utf8) else { connection.cancel(); return }
-            self.route(request, connection)
+        // A client that connects and never sends a full request does not stay connected.
+        queue.asyncAfter(deadline: .now() + 10) { [weak connection] in connection?.cancel() }
+        receive(connection, Data())
+    }
+
+    /// Reads until the blank line that ends the headers; they can arrive in more than one piece.
+    private func receive(_ connection: NWConnection, _ received: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] data, _, ended, error in
+            guard let self, let data, error == nil else { connection.cancel(); return }
+            let all = received + data
+            if all.range(of: Data("\r\n\r\n".utf8)) != nil, let request = String(data: all, encoding: .utf8) { self.route(request, connection) }
+            else if ended || all.count >= 8192 { connection.cancel() }
+            else { self.receive(connection, all) }
         }
     }
 
@@ -96,12 +135,27 @@ final class WebServer: @unchecked Sendable {
     }
 }
 
+/// Server status for the Settings card.
+@MainActor final class WebStatus: ObservableObject {
+    static let shared = WebStatus()
+    @Published private(set) var status = WebServer.Status.off
+    private init() {
+        WebServer.shared.onStatus = { status in DispatchQueue.main.async { MainActor.assumeIsolated { WebStatus.shared.status = status } } }
+    }
+}
+
 enum WebAuth {
     /// Constant-time comparison so response timing does not reveal the key.
     static func keyMatches(_ given: String, _ expected: String) -> Bool {
         let a = Array(given.utf8), b = Array(expected.utf8)
         guard !b.isEmpty, a.count == b.count else { return false }
         return zip(a, b).reduce(0) { $0 | ($1.0 ^ $1.1) } == 0
+    }
+
+    /// Drops the interface suffix ("fe80::1%en0") and the prefix of an IPv4 address seen through IPv6.
+    static func plainAddress(_ host: String) -> String {
+        let address = host.split(separator: "%").first.map(String.init) ?? host
+        return address.hasPrefix("::ffff:") && address.contains(".") ? String(address.dropFirst(7)) : address
     }
 
     static func ipAllowed(_ address: String, allowed: Set<String>) -> Bool {
@@ -119,6 +173,9 @@ struct WebMetrics: Codable {
     var memoryFree: Double
     var memoryCached: Double
     var swap: Double
+    var memoryPressure: String?
+    var diskRead: Double
+    var diskWrite: Double
     var gpu: Double?
     var download: Double
     var upload: Double
@@ -130,6 +187,8 @@ struct WebMetrics: Codable {
     init(_ s: Snapshot) {
         time = Date(); cpu = s.cpu; cores = s.cores
         memoryUsed = s.memoryUsed; memoryTotal = s.memoryTotal; memoryFree = s.memoryFree; memoryCached = s.memoryCached; swap = s.swapUsed
+        diskRead = s.diskRead; diskWrite = s.diskWrite
+        memoryPressure = s.pressure.map { $0 == .normal ? "normal" : $0 == .warning ? "warning" : "critical" }
         gpu = s.gpu?.utilization; download = s.download; upload = s.upload
         disks = s.volumes.map { Disk(name: $0.name, total: $0.total, free: $0.free) }
         battery = s.battery
@@ -151,13 +210,13 @@ enum WebPage {
     <p><input id="key" type="password" placeholder="Passkey" autocomplete="off"></p><div class="grid" id="grid"></div>
     <script>
     const k=document.getElementById('key');k.value=sessionStorage.getItem('k')||'';k.onchange=()=>{sessionStorage.setItem('k',k.value);load()};
-    const pct=v=>Math.round(v*100)+'%',bytes=v=>{const u=['B','KB','MB','GB','TB'];let i=0;while(v>=1024&&i<4){v/=1024;i++}return v.toFixed(i?1:0)+' '+u[i]};
+    const pct=v=>Math.round(v*100)+'%',bytes=v=>{const u=['B','KB','MB','GB','TB'];let i=0;while(v>=1024&&i<4){v/=1024;i++}return v.toFixed(i?1:0)+' '+u[i]},size=v=>{const u=['B','KB','MB','GB','TB'];let i=0;while(v>=1000&&i<4){v/=1000;i++}return v.toFixed(i?1:0)+' '+u[i]};
     function card(l,v,f){const d=document.createElement('div');d.className='card';d.innerHTML='<div class="label"></div><div class="value"></div>'+(f==null?'':'<div class="bar"><i></i></div>');d.children[0].textContent=l;d.children[1].textContent=v;if(f!=null)d.querySelector('i').style.width=Math.min(100,f*100)+'%';return d}
     async function load(){if(!k.value)return;try{const r=await fetch('/api/metrics',{headers:{'X-API-Key':k.value}});
     if(!r.ok){document.getElementById('status').textContent='Invalid passkey.';return}const m=await r.json();document.getElementById('status').textContent='Live · updated '+new Date().toLocaleTimeString();
     const g=document.getElementById('grid');g.replaceChildren(card('CPU',pct(m.cpu),m.cpu),card('MEMORY',bytes(m.memoryUsed)+' / '+bytes(m.memoryTotal),m.memoryUsed/m.memoryTotal),
     card('GPU',m.gpu==null?'—':pct(m.gpu),m.gpu),card('NETWORK','↓ '+bytes(m.download)+'/s  ↑ '+bytes(m.upload)+'/s',null),
-    ...m.disks.map(d=>card('DISK · '+d.name,bytes(d.free)+' free',1-d.free/d.total)),card('BATTERY',m.battery==null?'AC power':pct(m.battery),m.battery))}catch(e){}}
+    ...m.disks.map(d=>card('DISK · '+d.name,size(d.free)+' free',1-d.free/d.total)),card('BATTERY',m.battery==null?'AC power':pct(m.battery),m.battery))}catch(e){document.getElementById('status').textContent='Not reachable. Is the app still open?'}}
     load();setInterval(load,2000);
     </script></body></html>
     """

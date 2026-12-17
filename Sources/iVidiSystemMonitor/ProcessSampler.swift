@@ -10,6 +10,12 @@ struct AppUsage: Identifiable, Hashable {
     var memory: Double           // bytes
 }
 
+struct ProcessReport {
+    var apps: [AppUsage] = []
+    /// The user's processes outside open apps. macOS does not let an app read system-owned ones.
+    var background: [AppUsage] = []
+}
+
 struct AppSample: Hashable {
     let date: Date
     let cpu: Double
@@ -27,7 +33,7 @@ final class ProcessSampler: @unchecked Sendable {
         return (UInt64(info.numer), UInt64(max(1, info.denom)))
     }()
 
-    func sample(cores: Int) -> [AppUsage] {
+    func sample() -> ProcessReport {
         lock.lock(); defer { lock.unlock() }
         let list = {
             NSWorkspace.shared.runningApplications
@@ -41,22 +47,48 @@ final class ProcessSampler: @unchecked Sendable {
         var current: [pid_t: UInt64] = [:]
         var cpu: [pid_t: Double] = [:]
         var memory: [pid_t: Double] = [:]
+        var others: [String: AppUsage] = [:]
         for pid in Self.allPIDs() {
-            guard let path = Self.executablePath(pid), let owner = DeepCleaner.owner(of: path, in: bundles) else { continue }
-            guard let usage = Self.usage(pid) else { continue }
+            guard let usage = Self.usage(pid), let path = Self.executablePath(pid) else { continue }
             let time = usage.time
             current[pid] = time
-            memory[owner, default: 0] += usage.memory
-            if wall > 0, let old = previous[pid], time >= old {
-                cpu[owner, default: 0] += Double(Self.toNanos(time - old, timebase)) / wall
+            var share = 0.0
+            if wall > 0, let old = previous[pid], time >= old { share = Double(Self.toNanos(time - old, timebase)) / wall }
+            if let owner = DeepCleaner.owner(of: path, in: bundles) {
+                memory[owner, default: 0] += usage.memory
+                cpu[owner, default: 0] += share
+            } else {
+                let name = Self.backgroundName(path)
+                var entry = others[name] ?? AppUsage(id: "process:" + name, pid: pid, name: name, cpu: 0, memory: 0)
+                entry.cpu += share
+                entry.memory += usage.memory
+                others[name] = entry
             }
         }
         previous = current
         previousTime = now
-        return apps.compactMap { app in
+        let open = apps.compactMap { app -> AppUsage? in
             guard let bytes = memory[app.pid] else { return nil }
             return AppUsage(id: app.id, pid: app.pid, name: app.name, cpu: cpu[app.pid] ?? 0, memory: bytes)
         }
+        return ProcessReport(apps: Self.uniqueIDs(open), background: Array(others.values))
+    }
+
+    /// Two open apps can share a bundle identifier (Xcode and its beta); lists need different ones.
+    static func uniqueIDs(_ apps: [AppUsage]) -> [AppUsage] {
+        var seen = Set<String>()
+        return apps.map { app in
+            var app = app
+            if !seen.insert(app.id).inserted { app.id += "#\(app.pid)" }
+            return app
+        }
+    }
+
+    /// The app's name when the process lives in a bundle (menu bar apps), otherwise the executable's.
+    static func backgroundName(_ path: String) -> String {
+        let parts = path.split(separator: "/").map(String.init)
+        if let bundle = parts.first(where: { $0.hasSuffix(".app") }) { return String(bundle.dropLast(4)) }
+        return parts.last ?? path
     }
 
     /// rusage CPU times are in Mach absolute time units, which are not nanoseconds on Apple silicon.

@@ -85,9 +85,12 @@ struct WindowVisibilityReader: NSViewRepresentable {
             guard let window else { report(false); return }
             let names: [Notification.Name] = [NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification, NSWindow.didBecomeKeyNotification]
             for name in names {
-                tokens.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self, weak window] note in
-                    guard let self, let window else { return }
-                    self.report(note.name == NSWindow.willCloseNotification ? false : window.isVisible && window.occlusionState.contains(.visible))
+                let closing = name == NSWindow.willCloseNotification
+                tokens.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self, weak window] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, let window else { return }
+                        self.report(!closing && window.isVisible && window.occlusionState.contains(.visible))
+                    }
                 })
             }
             report(window.isVisible && window.occlusionState.contains(.visible))

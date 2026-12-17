@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Section: String, CaseIterable, Identifiable {
-    case overview, processor, memory, storage, network, battery, apps, settings
+    case overview, processor, memory, storage, network, battery, apps, history, settings
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -12,10 +12,11 @@ enum Section: String, CaseIterable, Identifiable {
         case .network: return "network"
         case .battery: return "battery.100percent"
         case .apps: return "square.stack.3d.up"
+        case .history: return "clock.arrow.circlepath"
         case .settings: return "slider.horizontal.3"
         }
     }
-    func title(_ p: Preferences) -> String {
+    @MainActor func title(_ p: Preferences) -> String {
         switch self {
         case .overview: return p.t("Visão geral", "Overview")
         case .processor: return p.t("Processador", "Processor")
@@ -24,14 +25,15 @@ enum Section: String, CaseIterable, Identifiable {
         case .network: return p.t("Rede", "Network")
         case .battery: return p.t("Energia", "Power")
         case .apps: return p.t("Aplicações", "Apps")
+        case .history: return p.t("Histórico", "History")
         case .settings: return p.t("Definições", "Settings")
         }
     }
 }
 
-final class Preferences: ObservableObject {
+@MainActor final class Preferences: ObservableObject {
     static let shared = Preferences()
-    @Published var language: String { didSet { UserDefaults.standard.set(language, forKey: "language"); Display.locale = locale } }
+    @Published var language: String { didSet { UserDefaults.standard.set(language, forKey: "language"); Display.locale = locale; AlertEngine.shared.updateActions() } }
     @Published var appearance: String { didSet { UserDefaults.standard.set(appearance, forKey: "appearance") } }
     @Published var interval: Double { didSet { UserDefaults.standard.set(interval, forKey: "interval") } }
     @Published var showCPU: Bool { didSet { UserDefaults.standard.set(showCPU, forKey: "showCPU") } }
@@ -49,12 +51,13 @@ final class Preferences: ObservableObject {
     @Published var alertDisk: Double { didSet { UserDefaults.standard.set(alertDisk, forKey: "alertDisk") } }
     @Published var alertBattery: Double { didSet { UserDefaults.standard.set(alertBattery, forKey: "alertBattery") } }
     @Published var alertThermal: Bool { didSet { UserDefaults.standard.set(alertThermal, forKey: "alertThermal") } }
-    @Published var webEnabled: Bool { didSet { UserDefaults.standard.set(webEnabled, forKey: "webEnabled") } }
-    @Published var webLAN: Bool { didSet { UserDefaults.standard.set(webLAN, forKey: "webLAN") } }
-    @Published var webPort: Int { didSet { UserDefaults.standard.set(webPort, forKey: "webPort") } }
-    @Published var webAllowedIPs: String { didSet { UserDefaults.standard.set(webAllowedIPs, forKey: "webAllowedIPs") } }
+    @Published var webEnabled: Bool { didSet { UserDefaults.standard.set(webEnabled, forKey: "webEnabled"); applyWeb() } }
+    @Published var webLAN: Bool { didSet { UserDefaults.standard.set(webLAN, forKey: "webLAN"); applyWeb() } }
+    @Published var webPort: Int { didSet { UserDefaults.standard.set(webPort, forKey: "webPort"); applyWeb() } }
+    @Published var webAllowedIPs: String { didSet { UserDefaults.standard.set(webAllowedIPs, forKey: "webAllowedIPs"); applyWeb() } }
     @Published var largeFileMinimum: Double { didSet { UserDefaults.standard.set(largeFileMinimum, forKey: "largeFileMinimum") } }
-    @Published var showInDock: Bool { didSet { UserDefaults.standard.set(showInDock, forKey: "showInDock"); let v = showInDock; Task { @MainActor in AppPresence.shared.applyDockIcon(v) } } }
+    @Published var showInDock: Bool { didSet { UserDefaults.standard.set(showInDock, forKey: "showInDock"); AppPresence.shared.applyDockIcon(showInDock) } }
+    @Published var keepHistory: Bool { didSet { UserDefaults.standard.set(keepHistory, forKey: "keepHistory") } }
     @Published private(set) var webKey: String
     init() {
         let d = UserDefaults.standard
@@ -82,15 +85,24 @@ final class Preferences: ObservableObject {
         webPort = d.object(forKey: "webPort") as? Int ?? 8089
         webAllowedIPs = d.object(forKey: "webAllowedIPs") as? String ?? ""
         largeFileMinimum = d.object(forKey: "largeFileMinimum") as? Double ?? 500_000_000
+        keepHistory = d.object(forKey: "keepHistory") as? Bool ?? true
         showInDock = d.object(forKey: "showInDock") as? Bool ?? true
         webKey = d.string(forKey: "webKey") ?? Preferences.newKey()
         d.set(webKey, forKey: "webKey")
         Display.locale = locale
     }
 
-    func regenerateWebKey() { webKey = Preferences.newKey(); UserDefaults.standard.set(webKey, forKey: "webKey") }
+    func regenerateWebKey() { webKey = Preferences.newKey(); UserDefaults.standard.set(webKey, forKey: "webKey"); applyWeb() }
 
-    static func newKey() -> String {
+    var webConfig: WebServer.Config { .init(enabled: webEnabled, lan: webLAN, port: webPort, key: webKey, allowed: webAllowedIPs) }
+    /// Applied at once, so turning web access off works even while readings are paused.
+    private func applyWeb() { WebServer.shared.apply(webConfig) }
+
+    /// True when at least one metric is in the menu bar. Battery and GPU do not count on a Mac without them.
+    var hasMenuBarItem: Bool { Self.hasMenuBarItem(always: [showCPU, showMemory, showDisk, showNetwork], battery: showBattery && SystemInfo.hasBattery, gpu: showGPU && SystemInfo.hasGPU) }
+    nonisolated static func hasMenuBarItem(always: [Bool], battery: Bool, gpu: Bool) -> Bool { always.contains(true) || battery || gpu }
+
+    nonisolated static func newKey() -> String {
         var bytes = [UInt8](repeating: 0, count: 16)
         _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         return bytes.map { String(format: "%02x", $0) }.joined()
@@ -113,11 +125,14 @@ enum Display {
     /// Follows the app's language, not the system's, so English shows "14.39 GB" and Portuguese "14,39 GB".
     nonisolated(unsafe) static var locale = Locale(identifier: "en")
 
-    static func bytes(_ value: Double) -> String {
+    static func bytes(_ value: Double) -> String { scaled(value, base: 1024) }
+    /// Disks and files use decimal units, as Finder does; memory uses binary ones.
+    static func storage(_ value: Double) -> String { scaled(value, base: 1000) }
+    private static func scaled(_ value: Double, base: Double) -> String {
         let units = ["B", "KB", "MB", "GB", "TB", "PB"]
         var amount = max(0, value)
         var index = 0
-        while amount >= 1024 && index < units.count - 1 { amount /= 1024; index += 1 }
+        while amount >= base && index < units.count - 1 { amount /= base; index += 1 }
         var digits = index == 0 ? 0 : index == 1 ? 0 : index == 2 ? 1 : 2
         if abs(amount - amount.rounded()) < 0.005 { digits = 0 } // "24 GB", not "24.00 GB"
         return number(amount, digits: digits) + " " + units[index]
@@ -144,6 +159,7 @@ enum Display {
         return f.string(from: NSNumber(value: value)) ?? String(format: "%.\(digits)f", value)
     }
     static func temperature(_ celsius: Double) -> String { number(celsius, digits: 1) + " °C" }
+    static func minutes(_ total: Int) -> String { total < 60 ? "\(total) min" : total % 60 == 0 ? "\(total / 60)h" : "\(total / 60)h \(total % 60)m" }
     static func duration(_ seconds: TimeInterval) -> String {
         let minutes = Int(seconds) / 60
         return "\(minutes / 1440)d \((minutes / 60) % 24)h \(minutes % 60)m"
