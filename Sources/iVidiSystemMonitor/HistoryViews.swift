@@ -18,7 +18,7 @@ struct HistorySection: View {
         VStack(spacing: 18) {
             HStack {
                 Picker(p.t("Período", "Period"), selection: $range) { ForEach(HistoryRange.allCases) { Text($0.title(p)).tag($0) } }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 300)
+                    .pickerStyle(.segmented).labelsHidden().frame(width: 300, alignment: .leading)
                 Spacer()
                 Button { CSVExporter.save(CSVExporter.minutes(points), name: "iVidiSystemMonitor-\(range.rawValue).csv") } label: { Label(p.t("Exportar CSV", "Export CSV"), systemImage: "square.and.arrow.up") }
                     .disabled(points.isEmpty)

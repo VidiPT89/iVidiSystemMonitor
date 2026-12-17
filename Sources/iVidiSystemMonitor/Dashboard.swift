@@ -46,13 +46,13 @@ struct Dashboard: View {
             }.background(Color(nsColor: .windowBackgroundColor))
     }
     var sidebar: some View {
-        VStack(alignment: .leading, spacing: 26) {
+        VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 10) {
                 BrandMark(size: 48)
                 VStack(alignment: .leading, spacing: 3) { Text("iVidiSystem").font(.system(size: 19, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8); Text("MONITOR").font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(3).foregroundStyle(.secondary) }
             }.padding(.top, 28).padding(.bottom, 15)
             Text(p.t("O TEU MAC", "YOUR MAC")).font(.system(size: 10, weight: .semibold)).tracking(2).foregroundStyle(.secondary)
-            VStack(spacing: 7) {
+            VStack(spacing: 4) {
                 ForEach(Section.allCases.filter { $0 != .settings }) { item in nav(item) }
             }
             Spacer()
@@ -72,7 +72,7 @@ struct Dashboard: View {
                 if m.selected == item { Circle().fill(mintAccent).frame(width: 5, height: 5).matchedGeometryEffect(id: "dot", in: navSelection) }
             }
                 .font(.system(size: 13, weight: m.selected == item ? .semibold : .medium))
-                .padding(.horizontal, 12).padding(.vertical, 12)
+                .padding(.horizontal, 12).padding(.vertical, 9)
                 .foregroundStyle(m.selected == item ? mintAccent : .secondary)
                 .background {
                     if m.selected == item { RoundedRectangle(cornerRadius: 10).fill(mintAccent.opacity(0.12)).matchedGeometryEffect(id: "pill", in: navSelection) }
