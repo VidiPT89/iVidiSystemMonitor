@@ -1,5 +1,8 @@
 import AppKit
 import ServiceManagement
+import os
+
+private let loginLog = Logger(subsystem: "dev.ividi.iSystemMonitor", category: "login")
 
 /// Open at login through the system's login items, plus the optional Dock icon.
 @MainActor final class AppPresence: ObservableObject {
@@ -13,6 +16,7 @@ import ServiceManagement
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
+            loginLog.error("login item not changed: \(error.localizedDescription, privacy: .public) (\((error as NSError).code, privacy: .public))")
             loginError = true
         }
         refresh()

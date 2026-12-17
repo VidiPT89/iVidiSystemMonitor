@@ -459,7 +459,11 @@ struct StartupCard: View {
                 }.font(.caption)
             }
             if presence.loginError {
-                Text(p.t("Não foi possível alterar. Move a app para a pasta Aplicações e tenta de novo.", "Could not change this. Move the app to the Applications folder and try again.")).font(.caption).foregroundStyle(.orange)
+                // macOS refuses a new entry while one from another folder exists, and the app cannot remove that one.
+                HStack(alignment: .firstTextBaseline) {
+                    Text(p.t("Não foi possível alterar. Confirma que a app está na pasta Aplicações. Se já aparecer nos Itens de Início de Sessão, remove-a de lá e tenta de novo.", "Could not change this. Check that the app is in the Applications folder. If it is already listed in Login Items, remove it there and try again.")).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    Button(p.t("Abrir", "Open")) { presence.openLoginItemsSettings() }.buttonStyle(.link)
+                }.font(.caption)
             }
             Toggle(p.t("Mostrar ícone no Dock", "Show icon in the Dock"), isOn: $p.showInDock)
             Text(p.t("Sem ícone no Dock, a app fica só na barra de menus; o painel abre a partir dos ícones no topo do ecrã.", "Without a Dock icon the app lives in the menu bar; open the dashboard from the icons at the top of the screen.")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

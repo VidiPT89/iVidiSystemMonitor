@@ -12,6 +12,7 @@ for name in iVidiSystemMonitor iSystemMonitor; do
     fi
 done
 rm -rf "$DEST" "$LEGACY"
-cp -R build/iVidiSystemMonitor.app "$DEST"
+# Moved, not copied: a second copy with the same identifier confuses login items and notifications.
+mv build/iVidiSystemMonitor.app "$DEST"
 echo "Installed: $DEST"
 open "$DEST"
